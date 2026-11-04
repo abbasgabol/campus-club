@@ -12,6 +12,10 @@ The video editor previews local videos temporarily and does not upload them.
 ## Run locally
 Run `python -m http.server 4173 --directory dist` and open http://localhost:4173.
 
+## Deploy on Vercel
+
+Import this repository with the Root Directory left blank (repository root). The root `vercel.json` selects the Other framework preset, skips installation and building, and serves `dist/`. No `package.json` or npm build command is required. `dist/index.html` is the homepage; the other pages have their own `index.html` files.
+
 ## Implementation
 Readable vanilla HTML, CSS, and JavaScript. Main files: `dist/club.js`, `dist/club.css`, `dist/site-config.js`.
 The retro visual assets from the previous reference are retained. The new pages use their own application code.
