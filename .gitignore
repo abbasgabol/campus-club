@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+.env
+.env.*
+!.env.example
+*.tar.gz
+.DS_Store

@@ -1,0 +1,20 @@
+# Campus Club
+
+A responsive landing site for a tech networking and collaboration community.
+
+## Pages
+Home, The Dream (About), Trust, Changelog, Login, Signup, and password recovery design.
+
+## Change the name or videos
+Edit `dist/site-config.js`. The platform name is used across all pages. Set the four video paths to MP4 URLs or paths such as `/videos/hero.mp4`; put your files in `dist/videos/`.
+The video editor previews local videos temporarily and does not upload them.
+
+## Run locally
+Run `python -m http.server 4173 --directory dist` and open http://localhost:4173.
+
+## Implementation
+Readable vanilla HTML, CSS, and JavaScript. Main files: `dist/club.js`, `dist/club.css`, `dist/site-config.js`.
+The retro visual assets from the previous reference are retained. The new pages use their own application code.
+
+## Scope
+Login, signup, and password recovery are frontend designs with validation. They do not create accounts, send email, persist credentials, or authenticate users. Profiles, projects, and events are illustrative product previews. A real authentication provider and community backend must be connected before launching accounts.
