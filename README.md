@@ -7,7 +7,7 @@ Home, The Dream (About), Trust, Changelog, Login, Signup, and password recovery 
 
 ## Change the name or videos
 Edit `dist/site-config.js`. The platform name is used across all pages. Set the four video paths to MP4 URLs or paths such as `/videos/hero.mp4`; put your files in `dist/videos/`.
-The video editor previews local videos temporarily and does not upload them.
+Video changes are made in the source configuration and published through GitHub. The public website has no video editor or upload controls.
 
 ## Run locally
 Run `python -m http.server 4173 --directory dist` and open http://localhost:4173.
