@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reset your Campus Club password</title></head>
+<body style="margin:0;padding:24px;background:#f3f5ed;color:#253429;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" style="width:100%;max-width:560px;margin:0 auto;border:1px solid #c6ceba;border-radius:16px;background:#fffef9;border-spacing:0;overflow:hidden;">
+    <tr><td style="padding:16px 28px;background:#e7eddf;border-bottom:1px solid #c6ceba;font-family:monospace;font-size:14px;">✳ campus club / a fresh start</td></tr>
+    <tr><td style="padding:32px 28px;">
+      <h1 style="margin:0 0 20px;font-size:32px;line-height:1.15;letter-spacing:-1px;">find your way back.</h1>
+      <p style="font-size:16px;line-height:1.65;">We received a request to reset your Campus Club password. Use the button below to choose a new one.</p>
+      <p style="margin:28px 0;"><a href="{{ .SiteURL }}/api/auth/recovery?token_hash={{ .TokenHash }}" style="display:inline-block;padding:15px 24px;border-radius:9px;background:#315dbd;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;">choose a new password</a></p>
+      <p style="font-size:16px;line-height:1.65;">This link can be used once and expires in 10 minutes.</p>
+      <p style="margin:28px 0 0;color:#66725f;font-size:14px;line-height:1.6;">If you didn’t request this, ignore this email. Your password stays the same.</p>
+    </td></tr>
+    <tr><td style="padding:18px 28px;border-top:1px solid #dce2d4;color:#66725f;font-size:14px;">Your people. Your projects. Your place.</td></tr>
+  </table>
+</body>
+</html>

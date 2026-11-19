@@ -1,0 +1,50 @@
+[
+  {
+    "domain": "comsats.edu.pk",
+    "name": "COMSATS University Islamabad",
+    "country": "PK",
+    "sourceUrl": "https://ww2.comsats.edu.pk/lifeskills/Contact"
+  },
+  {
+    "domain": "iba.edu.pk",
+    "name": "Institute of Business Administration, Karachi",
+    "country": "PK",
+    "sourceUrl": "https://www.iba.edu.pk/iba-phone-directory.php"
+  },
+  {
+    "domain": "lums.edu.pk",
+    "name": "Lahore University of Management Sciences",
+    "country": "PK",
+    "sourceUrl": "https://www.lums.edu.pk/contact-us"
+  },
+  {
+    "domain": "neduet.edu.pk",
+    "name": "NED University of Engineering and Technology",
+    "country": "PK",
+    "sourceUrl": "https://international.neduet.edu.pk/contact_us"
+  },
+  {
+    "domain": "nu.edu.pk",
+    "name": "FAST National University of Computer and Emerging Sciences",
+    "country": "PK",
+    "sourceUrl": "https://www.nu.edu.pk/home/ContactUs"
+  },
+  {
+    "domain": "nust.edu.pk",
+    "name": "National University of Sciences and Technology",
+    "country": "PK",
+    "sourceUrl": "https://igis.nust.edu.pk/contact/"
+  },
+  {
+    "domain": "pu.edu.pk",
+    "name": "University of the Punjab",
+    "country": "PK",
+    "sourceUrl": "https://pu.edu.pk/page/show/contact-us.html"
+  },
+  {
+    "domain": "uet.edu.pk",
+    "name": "University of Engineering and Technology, Lahore",
+    "country": "PK",
+    "sourceUrl": "https://civil.uet.edu.pk/contact-us/"
+  }
+]

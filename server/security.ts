@@ -1,0 +1,47 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+
+export const emailSchema = z.string().trim().toLowerCase().email().max(254);
+export function institutionalDomain(email: string): string | null {
+  const parsed = emailSchema.safeParse(email);
+  if (!parsed.success) return null;
+  const domain = parsed.data.split('@')[1];
+  return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+edu\.pk$/.test(domain) ? domain : null;
+}
+export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').max(128);
+const labels = z.array(z.string().trim().min(1).max(32)).max(12).transform(values =>
+  [...new Set(values.map(value => value.toLowerCase()))]);
+export const profileSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  role: z.enum(['developer', 'designer', 'marketer', 'entrepreneur', 'exploring']),
+  headline: z.string().trim().max(100), bio: z.string().trim().max(600),
+  skills: labels, interests: labels, lookingFor: labels,
+  availability: z.number().int().min(0).max(40), discoverable: z.boolean(),
+}).strict();
+
+export const generateOtp = () => randomInt(0, 1_000_000).toString().padStart(6, '0');
+export const digest = (secret: string, ...parts: string[]) => createHmac('sha256', secret)
+  .update(JSON.stringify(parts)).digest('hex');
+
+export function signTicket(secret: string, userId: string, sessionToken: string, now = Date.now()) {
+  const payload = Buffer.from(JSON.stringify({ userId, expires: now + 10 * 60_000, session: digest(secret, sessionToken) })).toString('base64url');
+  return `${payload}.${digest(secret, 'recovery', payload)}`;
+}
+export function verifyTicket(secret: string, ticket: string, userId: string, sessionToken: string, now = Date.now()) {
+  try {
+    const [payload, signature, extra] = ticket.split('.');
+    const expected = Buffer.from(digest(secret, 'recovery', payload));
+    const actual = Buffer.from(signature || '');
+    if (extra || actual.length !== expected.length || !timingSafeEqual(actual, expected)) return false;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return data.userId === userId && data.expires > now && data.session === digest(secret, sessionToken);
+  } catch { return false; }
+}
+
+export function avatarType(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (bytes.length < 12) return null;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (Buffer.from(bytes.slice(0, 8)).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'image/png';
+  if (Buffer.from(bytes.slice(0, 4)).toString() === 'RIFF' && Buffer.from(bytes.slice(8, 12)).toString() === 'WEBP') return 'image/webp';
+  return null;
+}

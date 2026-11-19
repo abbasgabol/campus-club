@@ -1,0 +1,131 @@
+# Connect Campus Club to Supabase
+
+The application code is ready for your own Supabase project. No database, Google OAuth application, email account, or paid resource has been provisioned for you. Member accounts stay unavailable until the server configuration and database are connected. The landing pages remain available.
+
+Supabase provides authentication, password hashing, PostgreSQL, and private avatar storage. Resend delivers Supabase's authentication emails through SMTP and the additional institution-verification codes for Google users.
+
+## 1. Create the Supabase project and database
+
+Create a project in the [Supabase dashboard](https://supabase.com/dashboard). Keep its project URL, publishable key, and server-only `service_role` key for step 5.
+
+In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Start with `202611190001_community.sql`, then apply the storage migration. The migrations create the reviewed Pakistan institution registry, memberships, profiles, connection requests, blocking rules, rate limits, verification challenges, and private avatar storage policies. Keep the `private` schema out of the project's exposed Data API schemas.
+
+If you already use the [Supabase CLI migration workflow](https://supabase.com/docs/guides/deployment/database-migrations), run `supabase link --project-ref YOUR_PROJECT_REF` and `supabase db push` from this repository instead. Choose either the dashboard or CLI workflow for the initial migration; do not apply the same SQL twice.
+
+Check that the `avatars` bucket is **private**, with a **2 MB** file-size limit and PNG, JPEG, and WebP allowed. Do not make it public. The app supplies short-lived signed URLs after checking who may view the profile. [Supabase private storage](https://supabase.com/docs/guides/storage/buckets/fundamentals#private-buckets)
+
+The initial institution domains are listed in [institutions.md](institutions.md). A suffix such as `.edu.pk` is insufficient by itself: the exact email domain must be approved in the database and its institution must be located in Pakistan. An OTP proves access to that mailbox, not current enrollment.
+
+## 2. Configure authentication URLs and email confirmation
+
+In **Authentication → URL Configuration**, set:
+
+| Setting | Production value |
+| --- | --- |
+| Site URL | `https://campus-club-5d5n.vercel.app` |
+| Allowed redirect URL | `https://campus-club-5d5n.vercel.app/api/auth/callback` |
+| Allowed redirect URL | `https://campus-club-5d5n.vercel.app/reset/` |
+
+For local development, add `http://localhost:3000/api/auth/callback` and `http://localhost:3000/reset/` to the redirect allowlist. Use a separate Supabase project with Site URL `http://localhost:3000` when testing recovery locally: the supplied recovery email template uses the project's Site URL. Keep production Site URL on the production host. [Supabase redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls)
+
+In the email authentication settings:
+
+- Enable email/password signups and keep **Confirm email ON**.
+- Set the minimum password length to **12**.
+- Set email OTP length to **6** and email OTP expiry to **600 seconds**.
+- Keep the minimum resend interval at **60 seconds** or longer.
+- Keep anonymous sign-in disabled for this application.
+
+In **Authentication → Email Templates**, paste the supplied files:
+
+| Template | File | Subject |
+| --- | --- | --- |
+| Confirm signup | `supabase/templates/confirm-signup.html` | Your Campus Club verification code |
+| Reset password | `supabase/templates/recovery.html` | A fresh start for your Campus Club account |
+
+The confirmation template displays `{{ .Token }}`. Users enter the code in Campus Club; the server calls Supabase's OTP verifier. The recovery template sends the token hash to `/api/auth/recovery`, where it is checked before a short-lived reset session is created. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+
+## 3. Connect email delivery
+
+Verify a sending domain in Resend, create a sending API key, and choose a sender address such as `hello@YOUR_VERIFIED_DOMAIN`.
+
+In Supabase's **Authentication → Email → SMTP Settings**, enable custom SMTP:
+
+| Setting | Value |
+| --- | --- |
+| Sender email | Your verified sender address |
+| Sender name | Campus Club |
+| Host | `smtp.resend.com` |
+| Port | `465` |
+| Username | `resend` |
+| Password | Your Resend API key |
+
+Use that key as `RESEND_API_KEY` in the application too. Set `EMAIL_FROM` to `Campus Club <hello@YOUR_VERIFIED_DOMAIN>`. Disable email link tracking for authentication messages so their one-time links remain intact. [Resend's Supabase guide](https://resend.com/docs/send-with-supabase-smtp)
+
+Supabase's default test mailer cannot send to general student recipients; custom SMTP is needed for this flow. [Supabase SMTP requirements](https://supabase.com/docs/guides/auth/auth-smtp)
+
+## 4. Enable Google sign-in
+
+Create a **Web application** OAuth client in Google Cloud and configure its consent screen. Use only the basic identity scopes: OpenID, email, and profile. If the OAuth application is in testing mode, add your test Google accounts to its permitted testers.
+
+In Google Cloud, the **Authorized redirect URI** is your **Supabase** callback:
+
+```text
+https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
+```
+
+Copy the exact callback shown in **Supabase → Authentication → Providers → Google**. Save the Google client ID and secret in that provider's settings and enable Google. The Google credentials belong in Supabase, not in the Campus Club browser bundle or application `.env` file. Supabase then redirects back to the application's `/api/auth/callback` using the allowlist from step 2. [Supabase Google sign-in setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+
+Set `GOOGLE_AUTH_ENABLED=true` in Campus Club once the provider is configured. A personal Google email can sign in, but community access still requires the separate OTP sent to an approved Pakistani institutional mailbox.
+
+## 5. Add the application environment variables
+
+Copy `.env.example` to `.env.local` for local development. In **Vercel → campus-club-5d5n → Settings → Environment Variables**, add the corresponding production values:
+
+| Variable | Value |
+| --- | --- |
+| `SUPABASE_URL` | `https://YOUR_PROJECT_REF.supabase.co` |
+| `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key |
+| `SUPABASE_SERVICE_ROLE_KEY` | The server-only `service_role` key |
+| `APP_URL` | `https://campus-club-5d5n.vercel.app` in production; `http://localhost:3000` locally |
+| `OTP_SECRET` | An independently generated random secret, at least 32 characters |
+| `RESEND_API_KEY` | The Resend sending API key |
+| `EMAIL_FROM` | `Campus Club <hello@YOUR_VERIFIED_DOMAIN>` |
+| `GOOGLE_AUTH_ENABLED` | `true` after configuring Google; otherwise `false` |
+
+Generate `OTP_SECRET` locally with:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+Save secret values directly in `.env.local` and Vercel. Do not commit them, put them in `dist/`, or paste them into chat. The service-role key bypasses database access policies and must remain server-only. Use separate project credentials for development and production. [Supabase API keys](https://supabase.com/docs/guides/api/api-keys)
+
+## 6. Run and deploy
+
+Use Node.js 24 and the package-manager version declared in `package.json`:
+
+```sh
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm dev
+```
+
+Open [local Campus Club](http://localhost:3000). The server now handles authentication and member data; serving `dist/` with a static-only Python server is insufficient for these features.
+
+For Vercel, keep the repository root selected and the framework preset **Other**. `vercel.json` installs dependencies, builds the client, serves `dist/`, and routes `/api/*` to the server function. Deploy/redeploy after adding environment variables. The former empty build/install settings no longer apply to this backend version.
+
+Open `/api/config` on your deployment. `ready: true` means the required server settings parsed and the approved-institution registry was reachable. It does not prove SMTP, Google, or Storage is configured correctly; exercise the flows below.
+
+## 7. Verify with two real test accounts
+
+1. Sign up with an approved institution mailbox. Receive the code, enter an incorrect code, then the correct one. Confirm that the account cannot discover members before verification and profile completion.
+2. Sign in with a test Google account. Confirm it also requires an approved institution email and that a personal email or unlisted domain cannot complete membership. Use a second institutional mailbox: each is linked to one account.
+3. Complete both profiles. Search for the other member, send a request, and confirm that only the recipient can accept or decline it. Repeated requests should not produce duplicates.
+4. Accept the request and check both members' connection lists. Block the other account and confirm profiles and requests disappear in both directions.
+5. Upload a PNG, JPEG, or WebP avatar below 2 MB. Check it appears for permitted members, while the bucket and unauthenticated object URLs remain private.
+6. Request a password reset, use its email link, change the password, and confirm the previous password no longer works. Log out and confirm member API access stops.
+
+The repository's automated tests exercise database permissions and application behavior locally. Live email delivery, Google consent, and your hosted Supabase configuration still need this check after you add the keys.

@@ -1,24 +1,56 @@
 # Campus Club
 
-A responsive landing site for a tech networking and collaboration community.
+A retro community for students and early professionals in Pakistan. The original landing page, Dream, Trust, Changelog, GIFs, and video frames are retained.
 
-## Pages
-Home, The Dream (About), Trust, Changelog, Login, Signup, and password recovery design.
+## Accounts and community
+
+- **Supabase Auth:** email/password signup, confirmation codes, Google OAuth with PKCE, password recovery, and server-managed HttpOnly session cookies. Supabase handles salted password hashing; Campus Club never stores plaintext passwords.
+- **Institution verification:** exact approved `.edu.pk` domains with documented Pakistan locations. Password signups confirm their mailbox through Supabase. Google members separately verify an institution mailbox. Google login alone never grants community access.
+- **PostgreSQL:** profiles, private memberships, requests, blocking, and durable rate limits. Row-level security also protects direct Supabase API access. Only privileged server functions can grant membership.
+- **Supabase Storage:** private profile images with verified-member authorization and short-lived signed URLs.
+- **Connections:** one record per canonical member pair, explicit recipient acceptance, decline/cancel/remove, rate limits, cooldowns, and blocking in both directions.
+- **Discovery:** full-network SQL search and pagination, ranked by shared interests, complementary skills, availability, and cross-campus connections. Private emails are never included.
+
+Account services remain unavailable until Supabase, the email sender, migrations, and environment variables are configured. No production accounts or database have been created by this source change. Project boards, events, chat, and mentorship on the marketing page remain illustrative features.
 
 ## Change the name or videos
 Edit `dist/site-config.js`. The platform name is used across all pages. Set the four video paths to MP4 URLs or paths such as `/videos/hero.mp4`; put your files in `dist/videos/`.
 Video changes are made in the source configuration and published through GitHub. The public website has no video editor or upload controls.
 
-## Run locally
-Run `python -m http.server 4173 --directory dist` and open http://localhost:4173.
+## Setup and local development
+
+Follow **[docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md)**. Copy `.env.example` to `.env.local` and fill it yourself. Never put secrets in `dist/` or GitHub.
+
+Use Node.js 24 and pnpm 11:
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open `http://localhost:3000`. The API and frontend share one origin. A static file server cannot run the backend.
+
+```sh
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Tests execute PostgreSQL SQL through PGlite for permissions, verification, connection transitions, and discovery. Live Supabase Auth, Google, SMTP, and hosted Storage still require acceptance tests with your project settings.
 
 ## Deploy on Vercel
 
-Import this repository with the Root Directory left blank (repository root). The root `vercel.json` selects the Other framework preset, skips installation and building, and serves `dist/`. No `package.json` or npm build command is required. `dist/index.html` is the homepage; the other pages have their own `index.html` files.
+Keep the repository private and Root Directory at the repository root. `vercel.json` now installs dependencies, builds the client, and routes `/api/*` to a Node.js function. Use **Other**, `pnpm install --frozen-lockfile`, `pnpm build`, output `dist`. The old empty build/install settings no longer apply. Add variables from `.env.example`; use the production domain for `APP_URL`.
 
-## Implementation
-Readable vanilla HTML, CSS, and JavaScript. Main files: `dist/club.js`, `dist/club.css`, `dist/site-config.js`.
-The retro visual assets from the previous reference are retained. The new pages use their own application code.
+Run migrations in `supabase/migrations/` in filename order before enabling accounts. Migrations never run on API requests or automatically against production during builds.
 
-## Scope
-Login, signup, and password recovery are frontend designs with validation. They do not create accounts, send email, persist credentials, or authenticate users. Profiles, projects, and events are illustrative product previews. A real authentication provider and community backend must be connected before launching accounts.
+## Source map
+
+- `dist/club.js`, `dist/club.css`: public site and retro design.
+- `client/community.ts`, `dist/community.css`: accounts, verification, profiles, discovery, connections.
+- `client/auth-client.ts`: browser-to-server auth calls; no tokens in local storage.
+- `server/`: validation, sessions, OTP delivery, and API routing.
+- `supabase/migrations/`: database constraints, RLS, safe RPCs, private storage.
+- `config/institutions.json`: initial reviewed domains; the database is the runtime authority.
+- `docs/SUPABASE_SETUP.md`: security model and verification limits.

@@ -5,3 +5,7 @@ node_modules/
 !.env.example
 *.tar.gz
 .DS_Store
+.vercel/
+dist/community.js
+dist/community.js.map
+test-results/
