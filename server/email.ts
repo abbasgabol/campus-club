@@ -1,4 +1,4 @@
-import type { Config } from './config';
+import type { Config } from './config.js';
 
 export async function sendInstitutionCode(config: Config, email: string, code: string, nonce: string) {
   const response = await fetch('https://api.resend.com/emails', {

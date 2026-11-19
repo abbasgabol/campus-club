@@ -4,10 +4,10 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { readConfig, type Config } from './config';
-import { sessionClient, serviceClient } from './supabase';
-import { avatarType, digest, emailSchema, generateOtp, institutionalDomain, passwordSchema, profileSchema, signTicket, verifyTicket } from './security';
-import { sendInstitutionCode } from './email';
+import { readConfig, type Config } from './config.js';
+import { sessionClient, serviceClient } from './supabase.js';
+import { avatarType, digest, emailSchema, generateOtp, institutionalDomain, passwordSchema, profileSchema, signTicket, verifyTicket } from './security.js';
+import { sendInstitutionCode } from './email.js';
 
 type AppEnv = { Variables: { config: Config; db: SupabaseClient; admin: SupabaseClient; user: User } };
 type Row = Record<string, any>;

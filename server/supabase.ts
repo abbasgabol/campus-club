@@ -1,7 +1,7 @@
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import type { Context } from 'hono';
-import type { Config } from './config';
+import type { Config } from './config.js';
 
 export function sessionClient(c: Context, config: Config) {
   return createServerClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY, {
