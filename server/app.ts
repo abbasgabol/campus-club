@@ -120,7 +120,14 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     await institution(c.get('admin'), input.email);
     await rate(c.get('admin'), digest(c.get('config').OTP_SECRET, 'signup', input.email), 3, 3600);
     const { data, error } = await c.get('db').auth.signUp({ email: input.email, password: input.password, options: { data: { name: input.name } } });
-    if (error) fail(400, 'Could not start signup. Check your details or try logging in.', 'SIGNUP_FAILED');
+    if (error) {
+      const authCode = error.code || 'signup_failed';
+      console.error('Supabase email signup rejected', { code: authCode, status: error.status });
+      if (authCode === 'user_already_exists') fail(409, 'An account may already use this email. Try logging in or resetting its password.', 'ACCOUNT_EXISTS');
+      if (authCode.includes('rate_limit') || authCode.includes('over_email_send_rate_limit')) fail(429, 'Too many signup or email attempts. Wait a little and try again.', 'RATE_LIMITED');
+      if (authCode.includes('email_provider_disabled') || authCode.includes('smtp')) fail(503, 'Supabase email delivery is not available right now. Check the project’s email settings.', 'EMAIL_DELIVERY_FAILED');
+      fail(400, 'Supabase could not start signup. Check Supabase Authentication logs for the reason.', 'SIGNUP_FAILED');
+    }
     // Confirmation must stay enabled in Supabase. Never silently accept an unverified signup.
     if (data.session) {
       await c.get('db').auth.signOut();
