@@ -12,6 +12,12 @@
     "sourceUrl": "https://www.iba.edu.pk/iba-phone-directory.php"
   },
   {
+    "domain": "maju.edu.pk",
+    "name": "Muhammad Ali Jinnah University",
+    "country": "PK",
+    "sourceUrl": "https://jinnah.edu/static/uploads/2020/12/MAJU-Faculty-Handbook-2020.pdf"
+  },
+  {
     "domain": "lums.edu.pk",
     "name": "Lahore University of Management Sciences",
     "country": "PK",
@@ -40,6 +46,12 @@
     "name": "University of the Punjab",
     "country": "PK",
     "sourceUrl": "https://pu.edu.pk/page/show/contact-us.html"
+  },
+  {
+    "domain": "ssuet.edu.pk",
+    "name": "Sir Syed University of Engineering & Technology",
+    "country": "PK",
+    "sourceUrl": "https://www.ssuet.edu.pk/wp-content/uploads/Student-Hand-Book.pdf"
   },
   {
     "domain": "uet.edu.pk",

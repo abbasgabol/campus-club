@@ -6,8 +6,11 @@ import { createApp } from '../server/app';
 
 test('institution parsing rejects consumer mail and domain lookalikes', () => {
   assert.equal(institutionalDomain('Student@NUST.EDU.PK'), 'nust.edu.pk');
-  for (const email of ['name@gmail.com', 'x@nust.edu.pk.evil.com', 'x@evil-edu.pk', 'x@edu.pk', 'x@nust.edu.pk@evil.com', 'x@.edu.pk', 'x@evil..edu.pk']) assert.equal(institutionalDomain(email), null);
-  // Syntactic .edu.pk eligibility still requires the database's reviewed exact allowlist.
+  assert.equal(institutionalDomain('Student@department.nust.edu.pk'), 'department.nust.edu.pk');
+  assert.equal(institutionalDomain('Student@maju.edu.pk'), 'maju.edu.pk');
+  assert.equal(institutionalDomain('Student@ssuet.edu.pk'), 'ssuet.edu.pk');
+  for (const email of ['name@gmail.com', 'x@jinnah.edu', 'x@nust.edu.pk.evil.com', 'x@evil-edu.pk', 'x@edu.pk', 'x@nust.edu.pk@evil.com', 'x@.edu.pk', 'x@evil..edu.pk']) assert.equal(institutionalDomain(email), null);
+  // Any syntactically valid .edu.pk domain is eligible without a separate allowlist.
   assert.equal(institutionalDomain('x@unapproved.edu.pk'), 'unapproved.edu.pk');
 });
 test('recovery ticket is short-lived, tamper resistant and account/session-bound', () => {
@@ -61,7 +64,7 @@ test('unconfigured backend fails closed and never reports a successful account',
   }
 });
 test('cross-origin writes fail before contacting Supabase', async () => {
-  const app = createApp(() => ({ APP_URL: 'https://campus.test', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'test', OTP_SECRET: 'test', RESEND_API_KEY: 'test', EMAIL_FROM: 'test@example.com', GOOGLE_AUTH_ENABLED: 'false' }));
+  const app = createApp(() => ({ APP_URL: 'https://campus.test', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'test', OTP_SECRET: 'test', BREVO_API_KEY: 'test', EMAIL_FROM: 'test@example.com', GOOGLE_AUTH_ENABLED: 'false' }));
   for (const origin of ['https://evil.test', 'null', undefined]) {
     const response = await app.request('/api/connections', { method: 'POST', headers: origin ? { Origin: origin } : {} });
     assert.equal(response.status, 403);

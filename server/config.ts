@@ -6,7 +6,7 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   APP_URL: z.string().url(),
   OTP_SECRET: z.string().min(32),
-  RESEND_API_KEY: z.string().min(10),
+  BREVO_API_KEY: z.string().min(10),
   EMAIL_FROM: z.string().min(5),
   GOOGLE_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
 });

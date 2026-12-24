@@ -6,7 +6,7 @@ export function institutionalDomain(email: string): string | null {
   const parsed = emailSchema.safeParse(email);
   if (!parsed.success) return null;
   const domain = parsed.data.split('@')[1];
-  return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+edu\.pk$/.test(domain) ? domain : null;
+  return domain.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+edu\.pk$/.test(domain) ? domain : null;
 }
 export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').max(128);
 const labels = z.array(z.string().trim().min(1).max(32)).max(12).transform(values =>

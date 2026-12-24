@@ -40,6 +40,7 @@ before(async () => {
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/202611190001_community.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611190003_discovery.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612240001_allow_all_edu_pk_emails.sql', import.meta.url),'utf8'));
   for (const [label,id] of Object.entries(ids)) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)', [id,`${label}@nust.edu.pk`,label==='unverified' ? null : new Date()]);
   }
@@ -140,10 +141,13 @@ test('blocking hides both profiles and requests, removes connection, and cannot 
   assert.equal(stored.rows[0].status,'removed');
 });
 
-test('institution verification rejects unlisted, lookalike, consumer, and subdomain addresses', async () => {
-  for(const email of ['person@gmail.com','person@unknown.edu.pk','person@nust.edu.pk.attacker.test','person@student.nust.edu.pk','person@foreign.edu']) {
+test('institution verification accepts any .edu.pk domain and rejects lookalike or consumer addresses', async () => {
+  for(const email of ['person@gmail.com','person@nust.edu.pk.attacker.test','person@foreign.edu']) {
     assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,email,nonce,digest])).code,'INSTITUTION_NOT_APPROVED');
   }
+  assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'person@unknown.edu.pk',nonce,digest])).ok,true);
+  await db.query("update private.verification_challenges set created_at=now()-interval '2 minutes' where user_id=$1",[ids.otp]);
+  assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'person@student.nust.edu.pk',nonce,digest])).ok,true);
   assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'bad@@nust.edu.pk',nonce,digest])).code,'INVALID_EMAIL');
 });
 
@@ -193,11 +197,11 @@ test('directory search respects membership and excludes the viewer', async () =>
   assert.ok(first.people.every((person: {id:string}) => person.id !== ids.a));
 });
 
-test('revoking institution approval immediately blocks directory writes and connections', async () => {
+test('new verification requests reactivate valid .edu.pk domains', async () => {
   await db.query("update public.institutions set active=false where domain='nust.edu.pk'");
   const visible=await asUser(ids.a,tx=>tx.query<{id:string}>('select id from public.member_profiles'));
   assert.deepEqual(visible.rows.map(row=>row.id),[ids.a]);
   assert.equal((await memberRpc(ids.a,'public.send_connection($1)',[ids.c])).code,'VERIFICATION_REQUIRED');
   assert.equal((await asUser(ids.a,tx=>tx.query('update public.profiles set headline=$1 where id=$2 returning id',['Revoked user write',ids.a]))).rows.length,0);
-  assert.equal((await serviceRpc('public.confirm_signup_membership($1,$2)',[ids.a,'a@nust.edu.pk'])).code,'INSTITUTION_NOT_APPROVED');
+  assert.equal((await serviceRpc('public.confirm_signup_membership($1,$2)',[ids.a,'a@nust.edu.pk'])).ok,true);
 });
