@@ -41,6 +41,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202611190001_community.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611190003_discovery.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612240001_allow_all_edu_pk_emails.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612240002_accept_all_edu_domains.sql', import.meta.url),'utf8'));
   for (const [label,id] of Object.entries(ids)) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)', [id,`${label}@nust.edu.pk`,label==='unverified' ? null : new Date()]);
   }
@@ -141,13 +142,15 @@ test('blocking hides both profiles and requests, removes connection, and cannot 
   assert.equal(stored.rows[0].status,'removed');
 });
 
-test('institution verification accepts any .edu.pk domain and rejects lookalike or consumer addresses', async () => {
-  for(const email of ['person@gmail.com','person@nust.edu.pk.attacker.test','person@foreign.edu']) {
+test('institution verification accepts any .edu domain and rejects lookalike or consumer addresses', async () => {
+  for(const email of ['person@gmail.com','person@nust.edu.pk.attacker.test','person@university.edu.attacker.test']) {
     assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,email,nonce,digest])).code,'INSTITUTION_NOT_APPROVED');
   }
   assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'person@unknown.edu.pk',nonce,digest])).ok,true);
   await db.query("update private.verification_challenges set created_at=now()-interval '2 minutes' where user_id=$1",[ids.otp]);
   assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'person@student.nust.edu.pk',nonce,digest])).ok,true);
+  await db.query("update private.verification_challenges set created_at=now()-interval '2 minutes' where user_id=$1",[ids.otp]);
+  assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'person@mit.edu',nonce,digest])).ok,true);
   assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'bad@@nust.edu.pk',nonce,digest])).code,'INVALID_EMAIL');
 });
 

@@ -14,7 +14,7 @@ type Me = {
   membership: { institutionName: string; institutionEmail: string; verifiedAt: string } | null;
   profile: Profile | null; complete: boolean;
 };
-type Config = { ready: boolean; googleEnabled: boolean; institutions: { domain: string; name: string }[] };
+type Config = { ready: boolean; googleEnabled: boolean; universityEmailRule: string };
 type Connection = { id: string; status: string; createdAt: string; person: Profile };
 const route = location.pathname.replace(/\/+$/, '') || '/';
 const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T>(selector);
@@ -125,9 +125,6 @@ async function initAuth() {
           } else message(status, 'If an account uses this email, a reset link is on its way. Check your inbox and spam folder.');
           return;
         }
-        if (signup && !config.institutions.some(institution => email.split('@')[1] === institution.domain)) {
-          throw new Error('Please use an email from a supported university or organization.');
-        }
         const result = signup
           ? await auth.signUp.email({ email, password: String(data.get('password')), name: String(data.get('name')).trim(), callbackURL: '/verify/' })
           : await auth.signIn.email({ email, password: String(data.get('password')), callbackURL: '/verify/' });
@@ -154,7 +151,7 @@ async function initAuth() {
   const divider = $('.cc-auth-divider'); if (divider) (divider as HTMLElement).hidden = !config.googleEnabled;
   if (signup) {
     const institutions = $('#institution-list');
-    if (institutions) institutions.innerHTML = config.institutions.length ? `<details><summary>supported universities & organizations</summary><ul>${config.institutions.map(i => `<li><strong>${esc(i.name)}</strong><span>@${esc(i.domain)}</span></li>`).join('')}</ul></details>` : '<p>New institutions are joining soon.</p>';
+    if (institutions) institutions.innerHTML = '<p>Any valid university email ending in <strong>.edu</strong> or a country variant such as <strong>.edu.pk</strong> works. We’ll send a code to that inbox.</p>';
   }
   if (new URLSearchParams(location.search).has('error')) message(status, reset ? 'That reset link has expired or has already been used. Request a fresh link below.' : 'Google sign-in wasn’t completed. Please try again, or use your email and password.', true);
   if (!reset) {
@@ -171,7 +168,7 @@ function onboardingShell(step: number, content: string) {
   $('[data-signout]')?.addEventListener('click', signOut);
 }
 function verificationEmail() {
-  onboardingShell(0, `<span class="cc-label">first, a quick introduction</span><h2>is this your campus?</h2><p>Use an email issued by your university or organization. We’ll send a verification code there.</p><form id="institution-form" method="post" action="/api/verification/send">${field('institutional email', `<input name="email" type="email" autocomplete="email" value="${esc(me.user.email)}" maxlength="254" required placeholder="you@your-university.edu">`)}<div class="cc-institutions"><details><summary>which emails are supported?</summary><ul>${config.institutions.map(i => `<li><strong>${esc(i.name)}</strong><span>@${esc(i.domain)}</span></li>`).join('')}</ul></details></div><button class="cc-button cc-primary" type="submit">send my code</button><div class="cc-message" role="status" aria-live="polite"></div></form><p class="cc-footnote">A personal Gmail or Outlook address can’t complete this step. Verifying an email confirms access to that inbox, not someone’s identity or qualifications.</p>`);
+  onboardingShell(0, `<span class="cc-label">first, a quick introduction</span><h2>is this your campus?</h2><p>Use any university email ending in .edu or a country variant such as .edu.pk. We’ll send a verification code there.</p><form id="institution-form" method="post" action="/api/verification/send">${field('institutional email', `<input name="email" type="email" autocomplete="email" value="${esc(me.user.email)}" maxlength="254" required placeholder="you@your-university.edu">`)}<button class="cc-button cc-primary" type="submit">send my code</button><div class="cc-message" role="status" aria-live="polite"></div></form><p class="cc-footnote">A personal Gmail or Outlook address can’t complete this step. Verifying an email confirms access to that inbox, not someone’s identity or qualifications.</p>`);
   const form = $<HTMLFormElement>('#institution-form')!;
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!form.reportValidity()) return;
@@ -374,7 +371,7 @@ function bindCardActions() {
 async function init() {
   try { config = await api<Config>('/config'); }
   catch {
-    config = { ready: false, googleEnabled: false, institutions: [] };
+    config = { ready: false, googleEnabled: false, universityEmailRule: '.edu or .edu.<country>' };
   }
   if (['/login', '/signup', '/reset'].includes(route)) { await initAuth(); return; }
   if (!['/verify', '/community'].includes(route)) {

@@ -7,10 +7,13 @@ import { createApp } from '../server/app';
 test('institution parsing rejects consumer mail and domain lookalikes', () => {
   assert.equal(institutionalDomain('Student@NUST.EDU.PK'), 'nust.edu.pk');
   assert.equal(institutionalDomain('Student@department.nust.edu.pk'), 'department.nust.edu.pk');
+  assert.equal(institutionalDomain('Student@mit.edu'), 'mit.edu');
+  assert.equal(institutionalDomain('Student@jinnah.edu'), 'jinnah.edu');
+  assert.equal(institutionalDomain('Student@department.university.edu.au'), 'department.university.edu.au');
   assert.equal(institutionalDomain('Student@maju.edu.pk'), 'maju.edu.pk');
   assert.equal(institutionalDomain('Student@ssuet.edu.pk'), 'ssuet.edu.pk');
-  for (const email of ['name@gmail.com', 'x@jinnah.edu', 'x@nust.edu.pk.evil.com', 'x@evil-edu.pk', 'x@edu.pk', 'x@nust.edu.pk@evil.com', 'x@.edu.pk', 'x@evil..edu.pk']) assert.equal(institutionalDomain(email), null);
-  // Any syntactically valid .edu.pk domain is eligible without a separate allowlist.
+  for (const email of ['name@gmail.com', 'x@nust.edu.pk.evil.com', 'x@evil-edu.pk', 'x@edu.pk', 'x@nust.edu.pk@evil.com', 'x@.edu.pk', 'x@evil..edu.pk', 'x@mit.edu.evil.com']) assert.equal(institutionalDomain(email), null);
+  // Any syntactically valid .edu domain is eligible without a separate allowlist.
   assert.equal(institutionalDomain('x@unapproved.edu.pk'), 'unapproved.edu.pk');
 });
 test('recovery ticket is short-lived, tamper resistant and account/session-bound', () => {

@@ -8,13 +8,13 @@ Supabase provides authentication, password hashing, PostgreSQL, and private avat
 
 Create a project in the [Supabase dashboard](https://supabase.com/dashboard). Keep its project URL, publishable key, and server-only `service_role` key for step 5.
 
-In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Start with `202611190001_community.sql`, then apply the storage migration and `202612240001_allow_all_edu_pk_emails.sql`. The migrations create memberships, profiles, connection requests, blocking rules, rate limits, verification challenges, and private avatar storage policies. Keep the `private` schema out of the project's exposed Data API schemas.
+In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Start with `202611190001_community.sql`, then apply the storage and discovery migrations, followed by `202612240001_allow_all_edu_pk_emails.sql` and `202612240002_accept_all_edu_domains.sql`. The migrations create memberships, profiles, connection requests, blocking rules, rate limits, verification challenges, and private avatar storage policies. Keep the `private` schema out of the project's exposed Data API schemas.
 
 If you already use the [Supabase CLI migration workflow](https://supabase.com/docs/guides/deployment/database-migrations), run `supabase link --project-ref YOUR_PROJECT_REF` and `supabase db push` from this repository instead. Choose either the dashboard or CLI workflow for the initial migration; do not apply the same SQL twice.
 
 Check that the `avatars` bucket is **private**, with a **2 MB** file-size limit and PNG, JPEG, and WebP allowed. Do not make it public. The app supplies short-lived signed URLs after checking who may view the profile. [Supabase private storage](https://supabase.com/docs/guides/storage/buckets/fundamentals#private-buckets)
 
-Any valid email domain ending in `.edu.pk` is accepted, including student subdomains. No HEC or institution allowlist is checked. An OTP proves access to that mailbox, not current enrollment.
+Any valid email domain ending in `.edu` or `.edu` plus a two-letter country suffix is accepted, including student subdomains. No HEC, country, or institution allowlist is checked. An OTP proves access to that mailbox, not current enrollment.
 
 ## 2. Configure authentication URLs and email confirmation
 
@@ -76,7 +76,7 @@ https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
 
 Copy the exact callback shown in **Supabase → Authentication → Providers → Google**. Save the Google client ID and secret in that provider's settings and enable Google. The Google credentials belong in Supabase, not in the Campus Club browser bundle or application `.env` file. Supabase then redirects back to the application's `/api/auth/callback` using the allowlist from step 2. [Supabase Google sign-in setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
 
-Set `GOOGLE_AUTH_ENABLED=true` in Campus Club once the provider is configured. A personal Google email can sign in, but community access still requires the separate OTP sent to an email address ending in `.edu.pk`.
+Set `GOOGLE_AUTH_ENABLED=true` in Campus Club once the provider is configured. A personal Google email can sign in, but community access still requires the separate OTP sent to a university email ending in `.edu` or an `.edu` country domain.
 
 ## 5. Add the application environment variables
 
@@ -121,8 +121,8 @@ Open `/api/config` on your deployment. `ready: true` means the required server s
 
 ## 7. Verify with two real test accounts
 
-1. Sign up with a mailbox ending in `.edu.pk`. Receive the code, enter an incorrect code, then the correct one. Confirm that the account cannot discover members before verification and profile completion.
-2. Sign in with a test Google account. Confirm it also requires an institution email ending in `.edu.pk`; a personal email or any other suffix cannot complete membership. Use a second institutional mailbox: each is linked to one account.
+1. Sign up with a mailbox ending in `.edu` or an `.edu` country domain. Receive the code, enter an incorrect code, then the correct one. Confirm that the account cannot discover members before verification and profile completion.
+2. Sign in with a test Google account. Confirm it also requires a university email ending in `.edu` or an `.edu` country domain; a personal email cannot complete membership. Use a second institutional mailbox: each is linked to one account.
 3. Complete both profiles. Search for the other member, send a request, and confirm that only the recipient can accept or decline it. Repeated requests should not produce duplicates.
 4. Accept the request and check both members' connection lists. Block the other account and confirm profiles and requests disappear in both directions.
 5. Upload a PNG, JPEG, or WebP avatar below 2 MB. Check it appears for permitted members, while the bucket and unauthenticated object URLs remain private.

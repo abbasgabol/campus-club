@@ -33,7 +33,7 @@ function rpcResult(result: Row | null) {
   const code = aliases[result?.code] || result?.code || 'REQUEST_FAILED';
   const messages: Record<string, string> = {
     INSTITUTION_REQUIRED: 'Verify your institution email first.', PROFILE_REQUIRED: 'Finish your profile first.',
-    DOMAIN_NOT_ALLOWED: 'Use an email address ending in .edu.pk.', EMAIL_IN_USE: 'This institution email is already linked to an account.',
+    DOMAIN_NOT_ALLOWED: 'Use a university email ending in .edu or an .edu country domain.', EMAIL_IN_USE: 'This institution email is already linked to an account.',
     COOLDOWN: 'Please wait before trying again.', RATE_LIMITED: 'You’ve reached the limit for now. Please try later.',
     INVALID_CODE: 'That code is incorrect or expired.', EXPIRED: 'That code has expired. Request a new one.',
     TOO_MANY_ATTEMPTS: 'Too many attempts. Request a new code.', NOT_FOUND: 'This request is no longer available.',
@@ -49,9 +49,10 @@ async function rate(admin: SupabaseClient, key: string, maximum: number, seconds
 }
 async function institution(admin: SupabaseClient, email: string) {
   const domain = institutionalDomain(email);
-  if (!domain) return fail(400, 'Use an email address ending in .edu.pk.', 'DOMAIN_NOT_ALLOWED');
-  checked(await admin.from('institutions').upsert({ domain, name: domain, country: 'PK', source_url: `https://${domain}` }, { onConflict: 'domain', ignoreDuplicates: true }));
-  const result = checked(await admin.from('institutions').select('domain,name,country').eq('domain', domain).eq('country', 'PK').eq('active', true).single());
+  if (!domain) return fail(400, 'Use a university email ending in .edu or an .edu country domain.', 'DOMAIN_NOT_ALLOWED');
+  const country = domain.endsWith('.edu.pk') ? 'PK' : 'ZZ';
+  checked(await admin.from('institutions').upsert({ domain, name: domain, country, source_url: `https://${domain}` }, { onConflict: 'domain', ignoreDuplicates: true }));
+  const result = checked(await admin.from('institutions').select('domain,name,country').eq('domain', domain).single());
   return result;
 }
 async function getUser(c: Context<AppEnv>): Promise<User> {
@@ -97,9 +98,9 @@ export function createApp(configProvider: () => Config | null = readConfig) {
 
   app.get('/api/config', async c => {
     const config = configProvider();
-    if (!config) return c.json({ ready: false, googleEnabled: false, institutions: [] });
-    const result = await serviceClient(config).from('institutions').select('domain,name').eq('country', 'PK').eq('active', true).order('name');
-    return c.json({ ready: !result.error && Boolean(result.data?.length), googleEnabled: !result.error && config.GOOGLE_AUTH_ENABLED === 'true', institutions: result.error ? [] : result.data });
+    if (!config) return c.json({ ready: false, googleEnabled: false, universityEmailRule: '.edu or .edu.<country>' });
+    const result = await serviceClient(config).from('institutions').select('domain').eq('active', true).limit(1);
+    return c.json({ ready: !result.error, googleEnabled: !result.error && config.GOOGLE_AUTH_ENABLED === 'true', universityEmailRule: '.edu or .edu.<country>' });
   });
   app.use('/api/*', async (c, next) => {
     const config = configProvider();

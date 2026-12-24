@@ -5,7 +5,7 @@ A retro community for students and early professionals in Pakistan. The original
 ## Accounts and community
 
 - **Supabase Auth:** email/password signup, confirmation codes, Google OAuth with PKCE, password recovery, and server-managed HttpOnly session cookies. Supabase handles salted password hashing; Campus Club never stores plaintext passwords.
-- **Institution verification:** any valid email domain ending in `.edu.pk`, including student subdomains. Password signups confirm their mailbox through Supabase. Google members separately verify an institution mailbox. Google login alone never grants community access.
+- **Institution verification:** any valid email domain ending in `.edu` or `.edu` plus a two-letter country suffix, including student subdomains. Password signups confirm their mailbox through Supabase. Google members separately verify an institution mailbox. Google login alone never grants community access.
 - **PostgreSQL:** profiles, private memberships, requests, blocking, and durable rate limits. Row-level security also protects direct Supabase API access. Only privileged server functions can grant membership.
 - **Supabase Storage:** private profile images with verified-member authorization and short-lived signed URLs.
 - **Connections:** one record per canonical member pair, explicit recipient acceptance, decline/cancel/remove, rate limits, cooldowns, and blocking in both directions.
