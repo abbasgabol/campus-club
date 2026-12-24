@@ -118,7 +118,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   app.post('/api/auth/sign-up/email', async c => {
     const input = await body(c, z.object({ name: z.string().trim().min(2).max(80), email: emailSchema, password: passwordSchema }));
     await institution(c.get('admin'), input.email);
-    await rate(c.get('admin'), digest(c.get('config').OTP_SECRET, 'signup', input.email), 3, 3600);
+    await rate(c.get('admin'), digest(c.get('config').OTP_SECRET, 'signup', input.email), 10, 3600);
     const { data, error } = await c.get('db').auth.signUp({ email: input.email, password: input.password, options: { data: { name: input.name } } });
     if (error) {
       const authCode = error.code || 'signup_failed';
