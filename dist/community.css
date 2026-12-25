@@ -90,7 +90,7 @@
 @media(max-width:1100px){.cc-app-page .cc-workspace{grid-template-columns:205px minmax(0,1fr)}.cc-app-page .cc-workarea{padding-inline:26px}.cc-app-page .cc-sidebar{padding-inline:14px}.cc-app-page .cc-discover-space-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:780px){.cc-app-page .cc-workspace{display:block}.cc-app-page .cc-sidebar{position:sticky;z-index:20;top:0;width:100%;height:auto;min-height:0;padding:9px 12px 0;border-right:0;border-bottom:1px solid #c5d3f2}.cc-app-page .cc-workarea{padding:0 16px 45px}.cc-app-page .cc-app-topbar{margin-inline:-16px;padding-inline:16px}.cc-app-page .cc-discover-heading{align-items:flex-start;flex-direction:column;gap:7px}.cc-app-page .cc-discover-space-grid{grid-template-columns:1fr}.cc-app-page .cc-search-member-results{padding-inline:12px}}
 @media(max-width:500px){.cc-auth-page .auth-layout{padding-inline:16px}.cc-auth-page .auth-body{padding:24px}.cc-app-page .cc-discover-actions .cc-button{width:100%}.cc-app-page .cc-follow-copy small{white-space:normal}.cc-app-page .cc-team-call-bottom{gap:10px}}
-.cc-pending-page{background:#e8edff}.cc-pending-page #app>.footer{display:none}.cc-pending-community{display:grid;place-items:center;min-height:calc(100vh - 61px);padding:32px;background:#e8edff}.cc-pending-community .cc-loading{width:min(100%,620px);min-height:220px;border:1px solid #cbd7f3;border-radius:12px;background:#f8faff;box-shadow:0 12px 38px #1741840d}
+.cc-pending-page{background:#f5f7ff}.cc-pending-page #app>.footer{display:none}.cc-pending-community{min-height:100vh;background:#f5f7ff}
 
 /* Verification and account setup use the Campus Club blue palette. */
 .cc-steps li { color: #64748b; }
@@ -117,6 +117,7 @@ body.cc-member-page .cc-connection-tabs { border-color: #cbd7f3; }
 body.cc-member-page .cc-connection-tabs button { color: #526783; }
 body.cc-member-page .cc-connection-tabs button.active,
 body.cc-member-page .cc-connection-tabs button[aria-selected="true"] { color: #1453cf; background: #e8edff; border-color: #b9cafa; }
+body.cc-member-page .cc-loading, body.cc-auth-page .cc-loading { display: none; }
 
 /* Keep every workspace destination available on narrow screens. */
 @media (max-width: 680px) {
