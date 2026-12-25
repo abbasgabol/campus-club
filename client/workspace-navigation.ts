@@ -19,8 +19,10 @@ export const workspaceViewLabels: Record<string, string> = {
   admin: 'Administration',
   search: 'Search',
   experience: 'Experience',
+  post: 'Post',
 };
 
 export function workspaceViewLabel(view: string) {
+  if (view.startsWith('post:')) return workspaceViewLabels.post;
   return workspaceViewLabels[view] || 'Member profile';
 }

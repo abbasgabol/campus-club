@@ -1931,3 +1931,23 @@ body.cc-member-page .cc-message.is-error {
 .cc-result-dialog::backdrop {
   background: rgb(20 29 43 / 45%);
 }
+.cc-member-workspace [data-view="notifications"][data-unread="true"] > span {
+  position: relative;
+}
+.cc-member-workspace [data-view="notifications"][data-unread="true"] > span::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #1453cf;
+}
+.cc-notice-link {
+  color: var(--cc-ink, #141d2b);
+  text-decoration: none;
+}
+.cc-notice-link:hover {
+  text-decoration: underline;
+}

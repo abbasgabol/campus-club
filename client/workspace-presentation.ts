@@ -4,6 +4,17 @@ export function memberProfileHref(username?: string): string | null {
 
 export type SearchCategory = 'people' | 'communities' | 'projects' | 'posts' | 'requests' | 'events';
 
+export function notificationDestination(type: unknown, id: unknown): string {
+  if (typeof id !== 'string' || !id) return '#notifications';
+  const key = encodeURIComponent(id);
+  if (type === 'post') return '#post:' + key;
+  if (type === 'conversation') return '#messages:' + key;
+  if (type === 'request') return '#collaborate:' + key;
+  if (type === 'pitch') return '#collaborate:pitch:' + key;
+  if (type === 'connection') return '#connections';
+  return '#notifications';
+}
+
 export function searchResultDetails(category: SearchCategory, item: Record<string, unknown>) {
   const destinations: Record<SearchCategory, string> = {
     people: '#connections', communities: '#communities', projects: '#projects',

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { friendlyTime, memberProfileHref, searchResultDetails } from '../client/workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination } from '../client/workspace-presentation';
 
 test('profile links and missing usernames', () => {
   assert.equal(memberProfileHref('sara_k'), '#member:sara_k');
@@ -21,4 +21,12 @@ test('search results expose details and the relevant destination', () => {
   });
   assert.equal(searchResultDetails('communities', { name: 'Design' }).destination, '#communities');
   assert.equal(searchResultDetails('requests', { title: 'Build a tool', idea: 'A prototype' }).description, 'A prototype');
+});
+
+test('activity destinations identify the corresponding conversation or post', () => {
+  assert.equal(notificationDestination('post', 'abc'), '#post:abc');
+  assert.equal(notificationDestination('conversation', 'abc'), '#messages:abc');
+  assert.equal(notificationDestination('request', 'abc'), '#collaborate:abc');
+  assert.equal(notificationDestination('connection', 'abc'), '#connections');
+  assert.equal(notificationDestination(null, null), '#notifications');
 });

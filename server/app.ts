@@ -358,6 +358,21 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageAlt:p.image_alt,pollOptions:p.poll_options,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
     return c.json({posts:result,page:filters.page,hasMore:all.length>20});
   });
+  app.get('/api/posts/:id', async c => {
+    const {user}=await member(c), id=z.string().uuid().safeParse(c.req.param('id')), db=c.get('db');
+    if(!id.success) fail(400,'Invalid post.');
+    const p=checked(await db.from('posts').select('*').eq('id',id.data).is('deleted_at',null).maybeSingle());
+    if(!p) fail(404,'Post not found.');
+    const [author,likes,comments]=await Promise.all([
+      db.from('member_profiles').select('*').eq('id',p!.author_id).maybeSingle(),
+      db.from('post_likes').select('user_id').eq('post_id',id.data),
+      db.from('comments').select('id').eq('post_id',id.data).is('deleted_at',null)
+    ]);
+    if(author.error||likes.error||comments.error) fail(503,'Could not load the post.');
+    return c.json({post:{id:p!.id,kind:p!.kind,body:p!.body,linkUrl:p!.link_url,pollOptions:p!.poll_options,createdAt:p!.created_at,
+      author:author.data?await publicProfile(author.data,db):null,likeCount:(likes.data||[]).length,
+      commentCount:(comments.data||[]).length,liked:(likes.data||[]).some((l:Row)=>l.user_id===user.id)}});
+  });
   app.post('/api/posts', async c => {
     const {user}=await member(c); await requireLegal(c,user.id); await rate(c.get('admin'),`posts:${user.id}`,20,3600);
     const input=await body(c,z.object({kind:z.enum(['update','achievement','project','poll']).default('update'),body:z.string().trim().min(1).max(3000),linkUrl:z.string().url().startsWith('https://').optional().nullable(),pollOptions:z.array(z.string().trim().min(1).max(80)).min(2).max(6).optional(),imageAlt:z.string().max(300).default('')}));
@@ -468,7 +483,24 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   app.get('/api/mentorship', async c => { await member(c); const slots=checked(await c.get('db').from('mentorship_slots').select('id,mentor_id,starts_at,minutes,topic,status').eq('status','open').gte('starts_at',new Date().toISOString()).order('starts_at').limit(100))||[], ids=[...new Set(slots.map((s:Row)=>s.mentor_id))], mentors=ids.length?checked(await c.get('db').from('member_profiles').select('id,name,role,headline,institution_name').in('id',ids))||[]:[], index=new Map(mentors.map((m:Row)=>[m.id,m])); return c.json({slots:slots.map((s:Row)=>({...s,mentor:index.get(s.mentor_id)||null}))}); });
   app.post('/api/mentorship/slots', async c => { const {user}=await member(c); const input=await body(c,z.object({startsAt:z.iso.datetime(),minutes:z.number().int().min(15).max(120),topic:z.string().max(180).default('')})); const slot=checked(await c.get('db').from('mentorship_slots').insert({mentor_id:user.id,starts_at:input.startsAt,minutes:input.minutes,topic:input.topic}).select('*').single()); return c.json({slot},201); });
   app.post('/api/mentorship/:id/book', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid mentorship slot.'); const {note}=await body(c,z.object({note:z.string().max(1000).default('')})); const booking=checked(await c.get('db').from('mentorship_bookings').insert({slot_id:id.data,student_id:user.id,note}).select('id,status').single()); checked(await c.get('db').from('mentorship_slots').update({status:'booked'}).eq('id',id.data).eq('status','open')); return c.json({booking},201); });
-  app.get('/api/notifications', async c => { const {user}=await member(c); const rows=checked(await c.get('db').from('notifications').select('id,kind,entity_type,entity_id,body,read_at,created_at').eq('recipient_id',user.id).order('created_at',{ascending:false}).limit(100))||[]; return c.json({notifications:rows,unread:rows.filter((r:Row)=>!r.read_at).length}); });
+  app.get('/api/notifications', async c => {
+    const {user}=await member(c), db=c.get('db');
+    const rows=checked(await db.from('notifications').select('id,actor_id,kind,entity_type,entity_id,body,read_at,created_at').eq('recipient_id',user.id).order('created_at',{ascending:false}).limit(100))||[];
+    const actors=[...new Set(rows.map((r:Row)=>r.actor_id).filter(Boolean))], pitches=rows.filter((r:Row)=>r.entity_type==='pitch').map((r:Row)=>r.entity_id);
+    const [profiles,pitchRows]=await Promise.all([
+      actors.length?db.from('member_profiles').select('id,name').in('id',actors):Promise.resolve({data:[],error:null}),
+      pitches.length?db.from('pitches').select('id,request_id').in('id',pitches):Promise.resolve({data:[],error:null})
+    ]);
+    if(profiles.error||pitchRows.error) fail(503,'Could not load activity.');
+    const names=new Map((profiles.data||[]).map((p:Row)=>[p.id,p.name])), requests=new Map((pitchRows.data||[]).map((p:Row)=>[p.id,p.request_id]));
+    const notifications=rows.map((r:Row)=>({...r,actorName:names.get(r.actor_id)||'Club member',targetType:r.entity_type==='pitch'&&requests.has(r.entity_id)?'request':r.entity_type,targetId:requests.get(r.entity_id)||r.entity_id}));
+    return c.json({notifications,unread:rows.filter((r:Row)=>!r.read_at).length});
+  });
+  app.post('/api/notifications/read-all', async c => {
+    const {user}=await member(c);
+    checked(await c.get('db').from('notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',user.id).is('read_at',null));
+    return c.json({ok:true});
+  });
   app.post('/api/notifications/:id/read', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid notification.'); checked(await c.get('db').from('notifications').update({read_at:new Date().toISOString()}).eq('id',id.data).eq('recipient_id',user.id)); return c.json({ok:true}); });
   app.get('/api/settings', async c => { const {user}=await member(c); let settings=checked(await c.get('db').from('user_settings').select('*').eq('user_id',user.id).maybeSingle()); if(!settings) settings=checked(await c.get('db').from('user_settings').insert({user_id:user.id}).select('*').single()); return c.json({settings}); });
   app.put('/api/settings', async c => { const {user}=await member(c); const input=await body(c,z.object({profileVisibility:z.enum(['members','connections','private','public']),messagePolicy:z.enum(['connections','members','nobody']),emailAlerts:z.boolean(),inAppAlerts:z.boolean(),theme:z.enum(['light','dark','system'])})); const settings=checked(await c.get('db').from('user_settings').upsert({user_id:user.id,profile_visibility:input.profileVisibility,message_policy:input.messagePolicy,email_alerts:input.emailAlerts,in_app_alerts:input.inAppAlerts,theme:input.theme,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select('*').single()); checked(await c.get('db').from('profiles').update({visibility:input.profileVisibility,message_policy:input.messagePolicy}).eq('id',user.id)); return c.json({settings}); });
