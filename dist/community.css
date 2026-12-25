@@ -147,3 +147,36 @@ body.cc-member-page .cc-loading, body.cc-auth-page .cc-loading { display: none; 
   .cc-member-page .cc-search-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 10px; }
   .cc-member-page .cc-search-filters button { flex: 0 0 auto; }
 }
+
+/* Full browser workspace with spacing inside the content, never around the app. */
+html:has(body.cc-member-page),
+body.cc-member-page,
+body.cc-member-page #app,
+body.cc-member-page #community-root,
+body.cc-member-page .cc-member-workspace {
+  width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0;
+}
+body.cc-member-page { min-height: 100vh; background: #f5f7ff !important; }
+body.cc-member-page .cc-member-workspace { display: grid; grid-template-columns: 238px minmax(0, 1fr) 310px; min-height: 100vh; background: #f5f7ff; }
+body.cc-member-page .cc-sidebar { border: 0; }
+body.cc-member-page .cc-workarea { min-width: 0; padding: 0; background: #f5f7ff; }
+body.cc-member-page .cc-app-topbar {
+  width: 100%; margin: 0; padding: 12px clamp(16px, 3vw, 44px);
+  border: 0; background: #f5f7ff; backdrop-filter: none;
+}
+body.cc-member-page #cc-view { padding: 12px clamp(16px, 3vw, 44px) 60px; }
+body.cc-member-page .cc-global-message { margin-inline: clamp(16px, 3vw, 44px); }
+body.cc-member-page .cc-context-rail { border: 0; }
+@media (max-width: 1400px) {
+  body.cc-member-page .cc-member-workspace { grid-template-columns: 220px minmax(0, 1fr); }
+  body.cc-member-page .cc-context-rail { display: none; }
+}
+@media (max-width: 900px) {
+  body.cc-member-page .cc-member-workspace { grid-template-columns: 190px minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  body.cc-member-page .cc-member-workspace { display: block; }
+  body.cc-member-page .cc-sidebar { border: 0; }
+  body.cc-member-page .cc-app-topbar { padding: 8px 16px; }
+  body.cc-member-page #cc-view { padding: 8px 16px 40px; }
+}
