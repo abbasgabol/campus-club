@@ -342,7 +342,7 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const parsed = z.object({ tab: z.enum(['latest','following','saved']).default('latest'), page: z.coerce.number().int().min(1).max(500).default(1) }).safeParse(c.req.query());
     if (!parsed.success) fail(400,'Check the feed filters.');
     const filters=parsed.data!;
-    let query = db.from('posts').select('id,author_id,kind,body,link_url,image_path,image_alt,poll_options,created_at,updated_at').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).range((filters.page-1)*20,filters.page*20);
+    let query = db.from('posts').select('id,author_id,kind,body,link_url,image_path,image_alt,image_data,poll_options,created_at,updated_at').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).range((filters.page-1)*20,filters.page*20);
     if (filters.tab==='following') {
       const rows=checked(await db.from('follows').select('followed_id').eq('follower_id',user.id))||[];
       const ids=[...new Set(rows.map((r:Row)=>r.followed_id))];
@@ -375,7 +375,7 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const votes=ids.length?checked(await db.from('poll_votes').select('post_id,user_id,option_text').in('post_id',ids))||[]:[];
     const bookmarks=ids.length?checked(await db.from('post_bookmarks').select('post_id').eq('user_id',user.id).in('post_id',ids))||[]:[];
     const ownReposts=ids.length?checked(await db.from('reposts').select('post_id').eq('user_id',user.id).in('post_id',ids))||[]:[];
-    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,saved:bookmarks.some((b:Row)=>b.post_id===p.id),reposted:ownReposts.some((r:Row)=>r.post_id===p.id),repostBy:p._repost&&byId.has(p._repost.user_id)?{name:byId.get(p._repost.user_id)!.name,username:byId.get(p._repost.user_id)!.username}:null,repostComment:p._repost?.commentary||null,repostedAt:p._repost?.created_at||null,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
+    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageData:p.image_data,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,saved:bookmarks.some((b:Row)=>b.post_id===p.id),reposted:ownReposts.some((r:Row)=>r.post_id===p.id),repostBy:p._repost&&byId.has(p._repost.user_id)?{name:byId.get(p._repost.user_id)!.name,username:byId.get(p._repost.user_id)!.username}:null,repostComment:p._repost?.commentary||null,repostedAt:p._repost?.created_at||null,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
     return c.json({posts:result,page:filters.page,hasMore:all.length>20});
   });
   app.get('/api/posts/:id', async c => {
@@ -391,7 +391,7 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const votes=checked(await db.from('poll_votes').select('user_id,option_text').eq('post_id',id.data))||[];
     const bookmark=checked(await db.from('post_bookmarks').select('post_id').eq('post_id',id.data).eq('user_id',user.id).maybeSingle());
     if(author.error||likes.error||comments.error) fail(503,'Could not load the post.');
-    return c.json({post:{id:p!.id,kind:p!.kind,body:p!.body,linkUrl:p!.link_url,pollOptions:p!.poll_options,createdAt:p!.created_at,
+return c.json({post:{id:p!.id,kind:p!.kind,body:p!.body,linkUrl:p!.link_url,imageData:p!.image_data,imageAlt:p!.image_alt,pollOptions:p!.poll_options,createdAt:p!.created_at,
       author:author.data?await publicProfile(author.data,db):null,likeCount:(likes.data||[]).length,
       commentCount:(comments.data||[]).length,liked:(likes.data||[]).some((l:Row)=>l.user_id===user.id),
       pollCounts:Object.fromEntries((p!.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.option_text===option).length])),
@@ -399,9 +399,10 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   });
   app.post('/api/posts', async c => {
     const {user}=await member(c); await requireLegal(c,user.id); await rate(c.get('admin'),`posts:${user.id}`,20,3600);
-    const input=await body(c,z.object({kind:z.enum(['update','achievement','project','poll']).default('update'),body:z.string().trim().min(1).max(3000),linkUrl:z.string().url().startsWith('https://').optional().nullable(),pollOptions:z.array(z.string().trim().min(1).max(80)).min(2).max(6).optional(),imageAlt:z.string().max(300).default('')}));
+    const input=await body(c,z.object({kind:z.enum(['update','achievement','project','poll']).default('update'),body:z.string().trim().min(1).max(3000),linkUrl:z.string().url().startsWith('https://').optional().nullable(),pollOptions:z.array(z.string().trim().min(1).max(80)).min(2).max(6).optional(),imageAlt:z.string().max(300).default(''),imageData:z.string().max(1398120).regex(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/).optional()}));
     if(input.kind==='poll'&&!input.pollOptions) fail(400,'Add at least two poll choices.');
-    checked(await c.get('db').from('posts').insert({author_id:user.id,kind:input.kind,body:input.body,link_url:input.linkUrl||null,poll_options:input.pollOptions||null,image_alt:input.imageAlt}));
+    if(input.imageData&&!input.imageAlt.trim()) fail(400,'Describe the image for readers.');
+    checked(await c.get('db').from('posts').insert({author_id:user.id,kind:input.kind,body:input.body,link_url:input.linkUrl||null,poll_options:input.pollOptions||null,image_alt:input.imageAlt,image_data:input.imageData||null}));
     return c.json({ok:true},201);
   });
   app.patch('/api/posts/:id', async c => {

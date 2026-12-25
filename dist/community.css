@@ -2193,3 +2193,7 @@ body.cc-member-page .cc-messenger #message-form button { justify-self: end; }
   body.cc-member-page .cc-messenger.has-conversation .cc-messenger-detail { display: flex; }
   body.cc-member-page .cc-chat-back { display: block; border: 0; background: transparent; color: var(--ws-blue); font-size: 20px; cursor: pointer; }
 }
+body.cc-member-page .cc-post-image { display: block; max-width: 100%; max-height: 480px; object-fit: contain; border-radius: var(--ws-radius); margin: 12px 0; }
+body.cc-member-page .cc-link-preview { display: grid; gap: 4px; padding: 12px 16px; margin: 12px 0; border: 1px solid var(--ws-line); border-radius: var(--ws-radius); color: var(--ws-blue); text-decoration: none; overflow-wrap: anywhere; }
+body.cc-member-page .cc-link-preview small { color: var(--ws-muted); }
+
