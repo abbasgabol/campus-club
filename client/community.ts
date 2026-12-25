@@ -1,7 +1,7 @@
 import { authClient as auth } from './auth-client';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { renderProductTour } from './product-tour';
-import { workspaceNavigation } from './workspace-navigation';
+import { workspaceNavigation, workspaceViewLabel } from './workspace-navigation';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -409,9 +409,8 @@ async function loadWorkspacePeople() {
 function currentView() { const hash=location.hash.slice(1); if(hash.startsWith('member:')) return hash; return ['home','discover','collaborate','events','communities','messages','notifications','connections','profile','projects','experience','settings','admin','teams','mentorship','search'].includes(hash) ? hash : 'home'; }
 async function renderView() {
   const view = currentView();
-  const viewLabels:Record<string,string>={home:'Home',discover:'Discover',collaborate:'Collaborate',projects:'Projects',communities:'Spaces',events:'Events',messages:'Messages',notifications:'Activity',profile:'Your profile',connections:'Connections',admin:'Administration',settings:'Settings',search:'Search',teams:'Team rooms',mentorship:'Mentorship',experience:'Experience'};
-  const title=$('[data-app-view-label]');if(title)title.textContent=viewLabels[view]||'Member profile';
-  const mobileTitle=$('[data-mobile-view-label]');if(mobileTitle)mobileTitle.textContent=viewLabels[view]||'Member profile';
+  const title=$('[data-app-view-label]');if(title)title.textContent=workspaceViewLabel(view);
+  const mobileTitle=$('[data-mobile-view-label]');if(mobileTitle)mobileTitle.textContent=workspaceViewLabel(view);
   const mobileNav=$<HTMLDetailsElement>('.cc-mobile-nav');if(mobileNav)mobileNav.open=false;
   if(view!=='messages') void stopChatRealtime();
   document.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(link => { link.classList.toggle('active', link.dataset.view === view); if (link.dataset.view === view) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });

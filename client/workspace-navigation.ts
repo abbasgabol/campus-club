@@ -12,3 +12,15 @@ export const workspaceNavigation = [
   ['notifications', 'activity', 'Activity'],
   ['settings', 'settings', 'Settings'],
 ] as const;
+
+export const workspaceViewLabels: Record<string, string> = {
+  ...Object.fromEntries(workspaceNavigation.map(([view, , label]) => [view, label])),
+  profile: 'Your profile',
+  admin: 'Administration',
+  search: 'Search',
+  experience: 'Experience',
+};
+
+export function workspaceViewLabel(view: string) {
+  return workspaceViewLabels[view] || 'Member profile';
+}
