@@ -180,3 +180,19 @@ body.cc-member-page .cc-context-rail { border: 0; }
   body.cc-member-page .cc-app-topbar { padding: 8px 16px; }
   body.cc-member-page #cc-view { padding: 8px 16px 40px; }
 }
+
+/* Keep workspace branding and empty states understated. */
+body.cc-member-page .cc-desk-label { display: flex; align-items: center; gap: 10px; line-height: 1; }
+body.cc-member-page .cc-desk-label img { width: 32px; height: 32px; flex: 0 0 32px; }
+body.cc-member-page .cc-desk-label span { font-size: 17px; font-weight: 700; letter-spacing: -.035em; }
+body.cc-member-page .cc-empty {
+  display: block; max-width: none; margin: 12px 0; padding: 8px 0;
+  border: 0; border-radius: 0; background: transparent; text-align: left; box-shadow: none;
+}
+body.cc-member-page .cc-empty .cc-empty-icon { display: none; }
+body.cc-member-page .cc-empty h2 { margin: 0; color: #34435e; font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+body.cc-member-page .cc-empty p { max-width: none; margin: 5px 0 0; color: #64748b; font-size: 14px; line-height: 1.5; }
+body.cc-member-page .cc-app-topbar-actions > .cc-app-primary-action:first-child {
+  position: static; display: flex; width: auto; height: auto; border: 0;
+  background: #1453cf; color: #fff; font-size: 12px;
+}
