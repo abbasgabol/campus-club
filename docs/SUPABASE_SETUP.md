@@ -8,7 +8,7 @@ Supabase provides authentication, password hashing, PostgreSQL, and private avat
 
 Create a project in the [Supabase dashboard](https://supabase.com/dashboard). Keep its project URL, publishable key, and server-only `service_role` key for step 5.
 
-In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Run all seven files in order: the community, storage, and discovery migrations; both `.edu` policy migrations; then `202612250001_workspace_core.sql` and `202612250002_workspace_actions.sql`. The last two add the logged-in workspace tables, RLS policies, and atomic pitch/conversation RPCs. Keep the `private` schema out of the project's exposed Data API schemas.
+In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Run all eight files in order: the community, storage, and discovery migrations; both `.edu` policy migrations; then `202612250001_workspace_core.sql`, `202612250002_workspace_actions.sql`, and `202612250003_chat_realtime.sql`. The workspace files add member tables, RLS policies, atomic pitch/conversation RPCs, and add member messages to the `supabase_realtime` publication. Keep the `private` schema out of the project's exposed Data API schemas.
 
 If you already use the [Supabase CLI migration workflow](https://supabase.com/docs/guides/deployment/database-migrations), run `supabase link --project-ref YOUR_PROJECT_REF` and `supabase db push` from this repository instead. Choose either the dashboard or CLI workflow for the initial migration; do not apply the same SQL twice.
 

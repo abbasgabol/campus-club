@@ -46,6 +46,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612240002_accept_all_edu_domains.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612250001_workspace_core.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612250002_workspace_actions.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612250003_chat_realtime.sql', import.meta.url),'utf8'));
   for (const [label,id] of Object.entries(ids)) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)', [id,`${label}@nust.edu.pk`,label==='unverified' ? null : new Date()]);
   }
@@ -224,6 +225,14 @@ test('pitches are visible only to their applicant and request owner', async () =
   assert.equal((await asUser(ids.b,tx=>tx.query('select id from public.pitches where id=$1',[pitch.rows[0].id]))).rows.length,1);
   assert.equal((await asUser(ids.c,tx=>tx.query('select id from public.pitches where id=$1',[pitch.rows[0].id]))).rows.length,1);
   await assert.rejects(asUser(ids.b,tx=>tx.query("update public.pitches set status='accepted' where id=$1",[pitch.rows[0].id])),/permission denied/);
+});
+
+test('chat messages are visible only to conversation members and member identity cannot be forged', async () => {
+  const created=await service(async tx=>{const conversation=await tx.query<{id:string}>("insert into public.conversations(kind) values('direct') returning id");const id=conversation.rows[0].id;await tx.query('insert into public.conversation_members(conversation_id,user_id) values($1,$2),($1,$3)',[id,ids.a,ids.b]);return id;});
+  const message=await asUser(ids.a,tx=>tx.query<{id:string}>('insert into public.messages(conversation_id,sender_id,body) values($1,$2,$3) returning id',[created,ids.a,'hello from the club']));
+  assert.equal((await asUser(ids.b,tx=>tx.query('select id from public.messages where id=$1',[message.rows[0].id]))).rows.length,1);
+  assert.equal((await asUser(ids.c,tx=>tx.query('select id from public.messages where id=$1',[message.rows[0].id]))).rows.length,0);
+  await assert.rejects(asUser(ids.c,tx=>tx.query('insert into public.messages(conversation_id,sender_id,body) values($1,$2,$3)',[created,ids.c,'trying to join'])),/row-level security/);
 });
 
 test('new verification requests reactivate valid .edu.pk domains', async () => {

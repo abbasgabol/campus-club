@@ -1,4 +1,5 @@
 import { authClient as auth } from './auth-client';
+import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -17,7 +18,7 @@ type Me = {
   membership: { institutionName: string; institutionEmail: string; verifiedAt: string } | null;
   profile: Profile | null; complete: boolean;
 };
-type Config = { ready: boolean; googleEnabled: boolean; githubEnabled: boolean; universityEmailRule: string };
+type Config = { ready: boolean; googleEnabled: boolean; githubEnabled: boolean; universityEmailRule: string; supabaseUrl?: string; supabasePublishableKey?: string };
 type Connection = { id: string; status: string; createdAt: string; person: Profile };
 type FeedPost = { id:string; kind:string; body:string; linkUrl?:string|null; pollOptions?:string[]|null; createdAt:string; author:Profile|null; likeCount:number; commentCount:number; liked:boolean };
 const route = location.pathname.replace(/\/+$/, '') || '/';
@@ -35,6 +36,11 @@ let search = '';
 let roleFilter = '';
 let renderVersion = 0;
 let retryTimer: ReturnType<typeof setInterval> | undefined;
+let chatClient: ReturnType<typeof createClient> | null = null;
+let chatChannel: RealtimeChannel | null = null;
+let chatPollTimer: ReturnType<typeof setInterval> | undefined;
+let chatTokenTimer: ReturnType<typeof setTimeout> | undefined;
+let activeChatId: string | null = null;
 
 class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string) { super(message); }
@@ -299,6 +305,7 @@ function communityShell() {
 function currentView() { const hash=location.hash.slice(1); if(hash.startsWith('member:')) return hash; return ['home','collaborate','events','discover','communities','messages','notifications','connections','profile','projects','experience','settings','admin','teams','mentorship','search'].includes(hash) ? hash : 'home'; }
 async function renderView() {
   const view = currentView();
+  if(view!=='messages') void stopChatRealtime();
   document.querySelectorAll<HTMLAnchorElement>('[data-view]').forEach(link => { link.classList.toggle('active', link.dataset.view === view); if (link.dataset.view === view) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
   message($('#cc-global-message'), '');
   if (view === 'profile') { renderVersion++; profileView(); }
@@ -326,8 +333,8 @@ function profileCard(person: Person, connection?: Connection, connectionTab?: st
   let actions = '';
   if (connection && connectionTab === 'incoming') actions = `<button class="cc-button cc-primary" data-action="accept" data-connection="${esc(connection.id)}">accept hello</button><button class="cc-quiet-button" data-action="decline" data-connection="${esc(connection.id)}">decline</button>`;
   else if (connection && connectionTab === 'sent') actions = `<span class="cc-connection-label">✉ hello sent</span><button class="cc-quiet-button" data-action="cancel" data-connection="${esc(connection.id)}">cancel request</button>`;
-  else if (connection && connectionTab === 'accepted') actions = `<span class="cc-connection-label">✓ connected</span><button class="cc-quiet-button" data-action="remove" data-connection="${esc(connection.id)}">disconnect</button>`;
-  else if (person.connection?.status === 'accepted') actions = '<a class="cc-button cc-connected" href="#connections">✓ connected</a>';
+  else if (connection && connectionTab === 'accepted') actions = `<span class="cc-connection-label">✓ connected</span><button class="cc-button" data-open-chat="${esc(person.id)}">message</button><button class="cc-quiet-button" data-action="remove" data-connection="${esc(connection.id)}">disconnect</button>`;
+  else if (person.connection?.status === 'accepted') actions = `<button class="cc-button cc-connected" data-open-chat="${esc(person.id)}">✓ connected · message</button>`;
   else if (person.connection?.direction === 'incoming') actions = `<button class="cc-button cc-primary" data-action="accept" data-connection="${esc(person.connection.id)}">accept hello</button>`;
   else if (person.connection) actions = `<button class="cc-button" data-action="cancel" data-connection="${esc(person.connection.id)}">hello sent · cancel</button>`;
   else actions = `<button class="cc-button cc-primary" data-connect="${esc(person.id)}">say hello <span aria-hidden="true">✳</span></button>`;
@@ -460,9 +467,17 @@ async function organizerToolsView(){
 }
 async function messagesView(){
  $('#cc-view')!.innerHTML=`${header('good conversations make good work.','your messages.','Direct messages are only for accepted connections and team members.')}<div id="conversation-list">${loading}</div><div id="conversation-detail"></div>`;
- try{const {conversations}=await api<{conversations:{id:string;memberNames:string[];lastMessage:Record<string,unknown>|null}[]}>("/conversations");$('#conversation-list')!.innerHTML=conversations.length?conversations.map(c=>`<button class="cc-person-card cc-conversation" data-conversation="${esc(c.id)}"><strong>${esc(c.memberNames.join(', ')||'team room')}</strong><small>${esc(c.lastMessage?.body||'Say hello')}</small></button>`).join(''):empty('your messages are quiet.','Connect with someone first, then start a conversation from their profile.','✉');document.querySelectorAll<HTMLButtonElement>('[data-conversation]').forEach(b=>b.onclick=()=>void openConversation(b.dataset.conversation!));}catch(error){guardedError(error,$('#cc-global-message'));}
+ try{const {conversations}=await api<{conversations:{id:string;kind:string;memberNames:string[];lastMessage:Record<string,unknown>|null;muted:boolean;unreadCount:number}[]}>('/conversations');$('#conversation-list')!.innerHTML=conversations.length?conversations.map(c=>`<article class="cc-person-card cc-conversation"><button class="cc-conversation-open" data-conversation="${esc(c.id)}"><strong>${esc(c.memberNames.join(', ')||(c.kind==='team'?'team room':'conversation'))}</strong><small>${esc(c.lastMessage?.body||'Say hello')}</small>${c.unreadCount?`<span class="cc-unread-badge" aria-label="${c.unreadCount} unread messages">${c.unreadCount}</span>`:''}</button><button class="cc-quiet-button" data-mute-conversation="${esc(c.id)}" data-muted="${c.muted}">${c.muted?'unmute':'mute'}</button></article>`).join(''):empty('your messages are quiet.','Connect with someone first, then open a conversation from your connections.','✉');document.querySelectorAll<HTMLButtonElement>('[data-conversation]').forEach(b=>b.onclick=()=>void openConversation(b.dataset.conversation!));document.querySelectorAll<HTMLButtonElement>('[data-mute-conversation]').forEach(b=>b.onclick=async()=>{try{await api('/conversations/'+b.dataset.muteConversation+'/preferences',{method:'PATCH',body:JSON.stringify({muted:b.dataset.muted!=='true'})});await messagesView();}catch(error){guardedError(error,$('#cc-global-message'));}});}catch(error){guardedError(error,$('#cc-global-message'));}
 }
-async function openConversation(id:string){try{await api('/conversations/'+id+'/read',{method:'POST'});const {messages}=await api<{messages:{id:string;sender_id:string;body:string;created_at:string}[]}>(`/conversations/${id}/messages`);const box=$('#conversation-detail')!;box.innerHTML=`<section class="cc-window"><div class="cc-panel-body"><h2>conversation</h2>${messages.map(m=>`<p><strong>${m.sender_id===me.user.id?'you':'member'}:</strong> ${esc(m.body)}</p>`).join('')}<form id="message-form"><label class="cc-field"><span>your message</span><textarea name="body" required maxlength="4000" rows="3"></textarea></label><button class="cc-button cc-primary">send message</button></form></div></section>`;const f=$<HTMLFormElement>('#message-form')!;f.onsubmit=async e=>{e.preventDefault();try{await api(`/conversations/${id}/messages`,{method:'POST',body:JSON.stringify({body:new FormData(f).get('body')})});await openConversation(id);}catch(error){guardedError(error,$('#cc-global-message'));}};}catch(error){guardedError(error,$('#cc-global-message'));}}
+async function openConversation(id:string){await stopChatRealtime();activeChatId=id;const box=$('#conversation-detail');if(!box)return;box.innerHTML=`<section class="cc-window"><div class="cc-panel-body"><h2>conversation</h2><p id="chat-connection-status" role="status">connecting…</p><div id="chat-message-list" class="cc-chat-messages" aria-live="polite">${loading}</div><form id="message-form"><label class="cc-field"><span>your message</span><textarea name="body" required maxlength="4000" rows="3"></textarea></label><button class="cc-button cc-primary">send message</button><div class="cc-message" role="status"></div></form></div></section>`;const f=$<HTMLFormElement>('#message-form')!;f.onsubmit=async event=>{event.preventDefault();const input=$<HTMLTextAreaElement>('[name=body]',f)!;const button=$<HTMLButtonElement>('[type=submit]',f)!;button.disabled=true;try{await api(`/conversations/${id}/messages`,{method:'POST',body:JSON.stringify({body:input.value})});input.value='';await refreshChatMessages(id,true);}catch(error){guardedError(error,$('.cc-message',f));}finally{button.disabled=false;input.focus();}};await refreshChatMessages(id,true);await startChatRealtime(id);}
+async function refreshChatMessages(id:string,markRead=false){if(activeChatId!==id)return;try{if(markRead)await api('/conversations/'+id+'/read',{method:'POST'});const {messages}=await api<{messages:{id:string;sender_id:string;body:string;created_at:string;read_at:string|null}[]}>(`/conversations/${id}/messages`);if(activeChatId!==id)return;const list=$('#chat-message-list');if(!list)return;list.innerHTML=messages.length?messages.map(m=>`<article class="cc-chat-message ${m.sender_id===me.user.id?'is-mine':''}"><p>${esc(m.body)}</p><small>${new Date(m.created_at).toLocaleString()}${m.sender_id===me.user.id?(m.read_at?' · seen':' · sent'):''}</small></article>`).join(''):empty('say the first hello.','Keep it kind, specific, and easy to reply to.','✉');list.scrollTop=list.scrollHeight;}catch(error){if(activeChatId===id)guardedError(error,$('#cc-global-message'));}}
+async function stopChatRealtime(){if(chatPollTimer)clearInterval(chatPollTimer);if(chatTokenTimer)clearTimeout(chatTokenTimer);chatPollTimer=undefined;chatTokenTimer=undefined;const channel=chatChannel,client=chatClient;chatChannel=null;chatClient=null;activeChatId=null;if(channel&&client)try{await client.removeChannel(channel);}catch{/* Polling resumes on the next open. */}}
+function startChatPolling(id:string){if(chatPollTimer)clearInterval(chatPollTimer);chatPollTimer=setInterval(()=>void refreshChatMessages(id,true),8000);}
+async function refreshChatAuth(){if(!chatClient||!activeChatId)return;try{const {accessToken,expiresAt}=await api<{accessToken:string;expiresAt:number}>('/chat/realtime-token');chatClient.realtime.setAuth(accessToken);if(chatTokenTimer)clearTimeout(chatTokenTimer);const delay=Math.max(30000,expiresAt*1000-Date.now()-120000);chatTokenTimer=setTimeout(()=>void refreshChatAuth(),delay);}catch{if(activeChatId)startChatPolling(activeChatId);}}
+async function startChatRealtime(id:string){
+ if(!config.supabaseUrl||!config.supabasePublishableKey){startChatPolling(id);const status=$('#chat-connection-status');if(status)status.textContent='live updates unavailable · checking for new messages every few seconds';return;}
+ try{const {accessToken,expiresAt}=await api<{accessToken:string;expiresAt:number}>('/chat/realtime-token');if(activeChatId!==id)return;chatClient=createClient(config.supabaseUrl,config.supabasePublishableKey,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false},realtime:{params:{eventsPerSecond:10}}});chatClient.realtime.setAuth(accessToken);chatTokenTimer=setTimeout(()=>void refreshChatAuth(),Math.max(30000,expiresAt*1000-Date.now()-120000));chatChannel=chatClient.channel('campus-chat-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`conversation_id=eq.${id}`},payload=>{const incoming=payload.new as {sender_id?:string};if(incoming.sender_id!==me.user.id&&activeChatId===id)void refreshChatMessages(id,true);}).subscribe(state=>{const status=$('#chat-connection-status');if(state==='SUBSCRIBED'){if(status)status.textContent='live · messages arrive as they’re sent';if(chatPollTimer){clearInterval(chatPollTimer);chatPollTimer=undefined;}}else{if(status)status.textContent='reconnecting · checking for new messages';if(activeChatId===id&&!chatPollTimer)startChatPolling(id);}});}catch{startChatPolling(id);const status=$('#chat-connection-status');if(status)status.textContent='live updates unavailable · checking for new messages every few seconds';}
+}
 async function notificationsView(){
  $('#cc-view')!.innerHTML=`${header('small signals from your circle.','notifications.','Connection requests, replies, pitches, and new messages.')}<div id="notification-list">${loading}</div>`;
  try{const {notifications}=await api<{notifications:Record<string,unknown>[]}>("/notifications");$('#notification-list')!.innerHTML=notifications.length?notifications.map(n=>`<article class="cc-person-card"><span class="cc-role">${esc(n.kind)}</span><p>${esc(n.body)}</p><small>${new Date(String(n.created_at)).toLocaleString()}</small>${!n.read_at?`<button class="cc-quiet-button" data-read-notice="${esc(n.id)}">mark as read</button>`:''}</article>`).join(''):empty('you are all caught up.','The useful little updates will appear here.','♡');document.querySelectorAll<HTMLButtonElement>('[data-read-notice]').forEach(b=>b.onclick=async()=>{try{await api('/notifications/'+b.dataset.readNotice+'/read',{method:'POST'});await notificationsView();}catch(error){guardedError(error,$('#cc-global-message'));}});}catch(error){guardedError(error,$('#cc-global-message'));}
@@ -488,6 +503,10 @@ function confirmAction(title: string, description: string, label: string): Promi
   return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true }));
 }
 function bindCardActions() {
+  document.querySelectorAll<HTMLButtonElement>('[data-open-chat]').forEach(button => button.addEventListener('click', async () => {
+    try { const {conversationId}=await api<{conversationId:string}>('/conversations/open',{method:'POST',body:JSON.stringify({recipientId:button.dataset.openChat})}); location.hash='#messages'; await messagesView(); await openConversation(conversationId); }
+    catch(error){guardedError(error,$('#cc-global-message'));}
+  }));
   document.querySelectorAll<HTMLButtonElement>('[data-connect]').forEach(button => button.addEventListener('click', async () => {
     await busy(button, async () => {
       try { await api('/connections', { method: 'POST', body: JSON.stringify({ recipientId: button.dataset.connect }) }); await renderView(); message($('#cc-global-message'), 'Hello sent. They can accept when they’re ready.'); }

@@ -195,9 +195,11 @@ create policy invoice_admin_update on public.invoices for update to authenticate
 create policy conversations_member_read on public.conversations for select to authenticated using(private.is_conversation_member(id));
 create policy conversation_member_read on public.conversation_members for select to authenticated using(private.is_conversation_member(conversation_id));
 create policy conversation_member_self_update on public.conversation_members for update to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
+revoke update on public.conversation_members from authenticated;
+grant update(muted,last_read_at) on public.conversation_members to authenticated;
 create policy messages_member_read on public.messages for select to authenticated using(private.is_conversation_member(conversation_id));
 create policy messages_member_write on public.messages for insert to authenticated with check(sender_id=auth.uid() and private.is_conversation_member(conversation_id) and private.is_verified(auth.uid()));
-create policy messages_own_update on public.messages for update to authenticated using(sender_id=auth.uid() or private.is_conversation_member(conversation_id)) with check(sender_id=auth.uid() or private.is_conversation_member(conversation_id));
+create policy messages_own_update on public.messages for update to authenticated using(sender_id=auth.uid()) with check(sender_id=auth.uid() and private.is_conversation_member(conversation_id));
 create policy notifications_recipient on public.notifications for all to authenticated using(recipient_id=auth.uid()) with check(recipient_id=auth.uid());
 create policy settings_self on public.user_settings for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
 create policy reports_owner_admin on public.reports for select to authenticated using(reporter_id=auth.uid() or private.is_admin());
