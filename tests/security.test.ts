@@ -59,7 +59,7 @@ test('matching rewards mutual skills and shared interests with explainable reaso
 test('unconfigured backend fails closed and never reports a successful account', async () => {
   const app = createApp(() => null);
   const config = await app.request('/api/config');
-  assert.deepEqual(await config.json(), { ready: false, googleEnabled: false, institutions: [] });
+  assert.deepEqual(await config.json(), { ready: false, googleEnabled: false, universityEmailRule: '.edu or .edu.<country>' });
   for (const path of ['/api/auth/sign-up/email', '/api/verification/send', '/api/connections']) {
     const response = await app.request(path, { method: 'POST' });
     assert.equal(response.status, 503);

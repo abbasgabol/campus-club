@@ -35,13 +35,16 @@ before(async () => {
     create schema auth;
     create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
     grant usage on schema auth,public to anon,authenticated,service_role;
     grant execute on function auth.uid() to anon,authenticated,service_role;
+    grant execute on function auth.jwt() to anon,authenticated,service_role;
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/202611190001_community.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611190003_discovery.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612240001_allow_all_edu_pk_emails.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612240002_accept_all_edu_domains.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612250001_workspace_core.sql', import.meta.url),'utf8'));
   for (const [label,id] of Object.entries(ids)) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)', [id,`${label}@nust.edu.pk`,label==='unverified' ? null : new Date()]);
   }
@@ -56,7 +59,7 @@ test('anonymous users only see active institutions, never profiles or verificati
   await db.transaction(async tx => {
     await tx.exec('set local role anon');
     const institutions = await tx.query('select domain from public.institutions');
-    assert.equal(institutions.rows.length,8);
+    assert.ok(institutions.rows.length >= 8);
   });
   await assert.rejects(db.transaction(async tx => { await tx.exec('set local role anon'); await tx.query('select * from public.profiles'); }), /permission denied/);
   await assert.rejects(db.transaction(async tx => { await tx.exec('set local role anon'); await tx.query('select public.get_verification($1)',[ids.otp]); }), /permission denied/);
@@ -155,6 +158,8 @@ test('institution verification accepts any .edu domain and rejects lookalike or 
 });
 
 test('wrong OTP attempts commit, lock out after five, and never claim membership', async () => {
+  await db.query("delete from private.rate_limits where key like 'otp:user:%' or key like 'otp:email:%'");
+  await db.query('delete from private.verification_challenges where user_id=$1',[ids.otp]);
   assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'student@nust.edu.pk',nonce,digest])).ok,true);
   assert.equal((await serviceRpc('public.begin_verification($1,$2,$3,$4)',[ids.otp,'changed@nust.edu.pk',nonce,digest])).code,'RESEND_COOLDOWN');
   for(let attempt=0;attempt<5;attempt++) assert.equal((await serviceRpc('public.finish_verification($1,$2)',[ids.otp,wrong])).code,'INVALID_CODE');

@@ -12,11 +12,13 @@ Branch: `feat/full-platform-spec` (branched from `cc55618`). Production will not
 
 - Saved the supplied requirements as `SPEC.md`.
 - Created this branch to keep all work isolated from production as the spec requests.
+- Added the workspace foundation migration: extended profiles, posts/reactions/comments, projects/collaborators/experience, collaboration requests and private pitches, team spaces/tasks, communities, events/organizers/invoices/metrics, private conversations/messages, notifications, settings, reports, legal acceptance, and admin audit tables. Added RLS ownership/membership policies and starter communities.
+- Added the migration to the PGlite database suite and fixed stale expectations in the existing suite. `pnpm test`: 24/24 passing.
 
 ## Remaining
 
 - Audit current schema, API, client, and tests against the full spec.
-- Implement features in dependency order, adding migrations and UI/API together.
+- Add safe API routes and usable mobile views for the new workspace tables, then finish account/legal/settings and remaining discovery features.
 - Run typecheck, build, and automated tests; report any external setup requirements.
 
 ## External setup needed
