@@ -461,6 +461,18 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     const people = await Promise.all((matches.people as Row[]).map(async row => ({ ...await publicProfile(row, db), matchScore: row.match_score, matchReasons: row.match_reasons.length ? row.match_reasons.slice(0, 3) : ['A new perspective to explore'], connection: row.connection })));
     return c.json({ people, page, hasMore: matches.hasMore });
   });
+  app.get('/api/search', async c => {
+    const {user}=await member(c), parsed=z.string().trim().min(2).max(80).safeParse(c.req.query('q')); if(!parsed.success) fail(400,'Enter at least two characters to search.'); const term=parsed.data!.replace(/[(),]/g,' ').trim(); if(term.length<2) fail(400,'Enter at least two searchable characters.'); const db=c.get('db'), pattern=`%${term.replace(/[%_\\]/g,'\\$&')}%`;
+    const [people,projects,posts,requests,events,communities]=await Promise.all([
+      db.from('member_profiles').select('id,name,username,headline,institution_name').or(`name.ilike.${pattern},headline.ilike.${pattern},institution_name.ilike.${pattern}`).limit(8),
+      db.from('projects').select('id,owner_id,title,tagline,visibility').or(`title.ilike.${pattern},tagline.ilike.${pattern}`).limit(8),
+      db.from('posts').select('id,author_id,body,kind').is('deleted_at',null).ilike('body',pattern).limit(8),
+      db.from('collaboration_requests').select('id,title,kind,owner_id').eq('status','open').or(`title.ilike.${pattern},idea.ilike.${pattern}`).limit(8),
+      db.from('events').select('id,title,event_type,starts_at').eq('status','published').or(`title.ilike.${pattern},description.ilike.${pattern}`).limit(8),
+      db.from('communities').select('id,name,slug,description').or(`name.ilike.${pattern},description.ilike.${pattern},domain_tag.ilike.${pattern}`).limit(8)
+    ]); if([people,projects,posts,requests,events,communities].some(result=>result.error)) fail(503,'Search could not load. Try again.');
+    return c.json({query:term,people:people.data||[],projects:(projects.data||[]).filter((p:Row)=>p.owner_id!==user.id||p.visibility!=='private'),posts:posts.data||[],requests:requests.data||[],events:events.data||[],communities:communities.data||[]});
+  });
   app.get('/api/connections', async c => {
     const { user } = await member(c), db = c.get('db');
     const tab = z.enum(['incoming', 'sent', 'accepted']).safeParse(c.req.query('tab') || 'incoming');
