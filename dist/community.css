@@ -117,3 +117,15 @@ body.cc-member-page .cc-connection-tabs { border-color: #cbd7f3; }
 body.cc-member-page .cc-connection-tabs button { color: #526783; }
 body.cc-member-page .cc-connection-tabs button.active,
 body.cc-member-page .cc-connection-tabs button[aria-selected="true"] { color: #1453cf; background: #e8edff; border-color: #b9cafa; }
+
+/* Keep every workspace destination available on narrow screens. */
+@media (max-width: 680px) {
+  body.cc-member-page .cc-sidebar { position: relative; top: auto; padding: 12px 15px 0; }
+  body.cc-member-page .cc-desk-label { display: flex; padding: 0; }
+  body.cc-member-page .cc-sidebar-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 0; padding: 8px 0; }
+  body.cc-member-page .cc-sidebar-bottom > a { min-width: 0; }
+  body.cc-member-page .cc-sidebar-bottom .cc-quiet-button { flex-shrink: 0; }
+  body.cc-member-page .cc-side-nav { overflow-x: auto; padding: 4px 0; }
+  body.cc-member-page .cc-side-nav a:nth-child(n+7) { display: flex; }
+  body.cc-member-page .cc-app-topbar { position: relative; top: auto; }
+}

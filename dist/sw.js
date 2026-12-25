@@ -1,5 +1,5 @@
-const CACHE = 'campus-club-shell-v3';
-const SHELL = ['/offline.html', '/club.css?v=campus-club-release-10', '/club.js?v=campus-club-release-10', '/community.css?v=campus-club-release-10', '/community.js?v=campus-club-release-10', '/club-icon.svg'];
+const CACHE = 'campus-club-shell-v4';
+const SHELL = ['/offline.html', '/club.css?v=campus-club-release-11', '/club.js?v=campus-club-release-11', '/community.css?v=campus-club-release-11', '/community.js?v=campus-club-release-11', '/club-icon.svg'];
 const SHELL_PATHS = new Set(SHELL.map(asset => new URL(asset, self.location.origin).pathname));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
