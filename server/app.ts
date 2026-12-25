@@ -8,6 +8,7 @@ import { readConfig, type Config } from './config.js';
 import { credentialsMatch, sessionClient, serviceClient } from './supabase.js';
 import { avatarType, digest, emailSchema, generateOtp, institutionalDomain, passwordSchema, profileSchema, signTicket, verifyTicket } from './security.js';
 import { sendInstitutionCode, sendTransactionalAlert } from './email.js';
+import { sortFeedEntries } from './feed-order.js';
 
 type AppEnv = { Variables: { config: Config; db: SupabaseClient; admin: SupabaseClient; user: User } };
 type Row = Record<string, any>;
@@ -346,13 +347,23 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
       const ids=[...new Set(rows.map((r:Row)=>r.followed_id))];
       if(!ids.length) return c.json({posts:[],page:filters.page,hasMore:false});
       query=query.in('author_id',ids);
+      query=query.range(0,filters.page*20);
     }
     if(filters.tab==='saved') {
       const rows=checked(await db.from('post_bookmarks').select('post_id').eq('user_id',user.id))||[];
       if(!rows.length)return c.json({posts:[],page:filters.page,hasMore:false});
       query=query.in('id',rows.map((row:Row)=>row.post_id));
     }
-    const all=checked(await query)||[], posts=all.slice(0,20), ids=posts.map((p:Row)=>p.id), authorIds=[...new Set(posts.map((p:Row)=>p.author_id))];
+    let all:Row[]=checked(await query)||[];
+    if(filters.tab==='following') {
+      const followed=checked(await db.from('follows').select('followed_id').eq('follower_id',user.id))||[];
+      const reposts=checked(await db.from('reposts').select('post_id,user_id,commentary,created_at').in('user_id',followed.map((r:Row)=>r.followed_id)).order('created_at',{ascending:false}).range(0,filters.page*20))||[];
+      const originals=reposts.length?checked(await db.from('posts').select('*').in('id',reposts.map((r:Row)=>r.post_id)).is('deleted_at',null))||[]:[];
+      const byPost=new Map<string,Row>(originals.map((p:Row)=>[p.id,p]));
+      const entries:Row[]=reposts.filter((r:Row)=>byPost.has(r.post_id)).map((r:Row)=>({...byPost.get(r.post_id),_repost:r}));
+      all=sortFeedEntries([...all,...entries] as (Row & {created_at:string})[]).slice((filters.page-1)*20,filters.page*20+1);
+    }
+    const posts=all.slice(0,20), ids=posts.map((p:Row)=>p.id), authorIds=[...new Set(posts.flatMap((p:Row)=>[p.author_id,p._repost?.user_id].filter(Boolean)))];
     const [profiles,likes,comments]=ids.length?await Promise.all([
       db.from('member_profiles').select('*').in('id',authorIds),
       db.from('post_likes').select('post_id,user_id').in('post_id',ids),
@@ -362,7 +373,8 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const byId=new Map((profiles.data||[]).map((p:Row)=>[p.id,p]));
     const votes=ids.length?checked(await db.from('poll_votes').select('post_id,user_id,option_text').in('post_id',ids))||[]:[];
     const bookmarks=ids.length?checked(await db.from('post_bookmarks').select('post_id').eq('user_id',user.id).in('post_id',ids))||[]:[];
-    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,saved:bookmarks.some((b:Row)=>b.post_id===p.id),createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
+    const ownReposts=ids.length?checked(await db.from('reposts').select('post_id').eq('user_id',user.id).in('post_id',ids))||[]:[];
+    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,saved:bookmarks.some((b:Row)=>b.post_id===p.id),reposted:ownReposts.some((r:Row)=>r.post_id===p.id),repostBy:p._repost&&byId.has(p._repost.user_id)?{name:byId.get(p._repost.user_id)!.name,username:byId.get(p._repost.user_id)!.username}:null,repostComment:p._repost?.commentary||null,repostedAt:p._repost?.created_at||null,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
     return c.json({posts:result,page:filters.page,hasMore:all.length>20});
   });
   app.get('/api/posts/:id', async c => {
@@ -413,6 +425,12 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   });
   app.post('/api/posts/:id/bookmark', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); const db=c.get('db'), saved=checked(await db.from('post_bookmarks').select('post_id').eq('post_id',id.data).eq('user_id',user.id).maybeSingle()); if(saved){checked(await db.from('post_bookmarks').delete().eq('post_id',id.data).eq('user_id',user.id));return c.json({saved:false});} checked(await db.from('post_bookmarks').insert({post_id:id.data,user_id:user.id})); return c.json({saved:true}); });
   app.post('/api/posts/:id/repost', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); const {commentary}=await body(c,z.object({commentary:z.string().max(600).default('')})); checked(await c.get('db').from('reposts').upsert({post_id:id.data,user_id:user.id,commentary},{onConflict:'post_id,user_id'})); return c.json({ok:true}); });
+  app.delete('/api/posts/:id/repost', async c => {
+    const {user}=await member(c), id=z.string().uuid().safeParse(c.req.param('id'));
+    if(!id.success) fail(400,'Invalid post.');
+    checked(await c.get('db').from('reposts').delete().eq('post_id',id.data).eq('user_id',user.id));
+    return c.json({ok:true});
+  });
   app.post('/api/posts/:id/vote', async c => {
     const {user}=await member(c), id=z.string().uuid().safeParse(c.req.param('id'));
     if(!id.success) fail(400,'Invalid poll.');
