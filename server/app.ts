@@ -9,6 +9,7 @@ import { credentialsMatch, sessionClient, serviceClient } from './supabase.js';
 import { avatarType, digest, emailSchema, generateOtp, institutionalDomain, passwordSchema, profileSchema, signTicket, verifyTicket } from './security.js';
 import { sendInstitutionCode, sendTransactionalAlert } from './email.js';
 import { sortFeedEntries } from './feed-order.js';
+import { groupActivity } from './activity-groups.js';
 
 type AppEnv = { Variables: { config: Config; db: SupabaseClient; admin: SupabaseClient; user: User } };
 type Row = Record<string, any>;
@@ -420,7 +421,11 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     if(existing) { checked(await db.from('post_likes').delete().eq('post_id',id.data).eq('user_id',user.id)); return c.json({liked:false}); }
     checked(await db.from('post_likes').insert({post_id:id.data,user_id:user.id}));
     const post=checked(await c.get('admin').from('posts').select('author_id').eq('id',id.data).maybeSingle());
-    if(post?.author_id&&post.author_id!==user.id) await c.get('admin').from('notifications').insert({recipient_id:post.author_id,actor_id:user.id,kind:'like',entity_type:'post',entity_id:id.data,body:'Someone liked your post.'});
+    if(post?.author_id&&post.author_id!==user.id) {
+      const notices=c.get('admin').from('notifications');
+      const prior=checked(await notices.select('id').eq('recipient_id',post.author_id).eq('actor_id',user.id).eq('kind','like').eq('entity_id',id.data).limit(1).maybeSingle());
+      if(!prior) await c.get('admin').from('notifications').insert({recipient_id:post.author_id,actor_id:user.id,kind:'like',entity_type:'post',entity_id:id.data,body:'Someone liked your post.'});
+    }
     return c.json({liked:true});
   });
   app.post('/api/posts/:id/bookmark', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); const db=c.get('db'), saved=checked(await db.from('post_bookmarks').select('post_id').eq('post_id',id.data).eq('user_id',user.id).maybeSingle()); if(saved){checked(await db.from('post_bookmarks').delete().eq('post_id',id.data).eq('user_id',user.id));return c.json({saved:false});} checked(await db.from('post_bookmarks').insert({post_id:id.data,user_id:user.id})); return c.json({saved:true}); });
@@ -531,7 +536,19 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   app.get('/api/chat/realtime-token', async c => { await member(c); const {data,error}=await c.get('db').auth.getSession(), session=data.session; if(error||!session) return fail(401,'Your chat session expired. Please log in again.','UNAUTHENTICATED'); return c.json({accessToken:session.access_token,expiresAt:session.expires_at}); });
   app.get('/api/conversations', async c => { const {user}=await member(c); const db=c.get('db'), memberships=checked(await db.from('conversation_members').select('conversation_id,muted,last_read_at').eq('user_id',user.id).order('joined_at',{ascending:false}).limit(100))||[], ids=memberships.map((m:Row)=>m.conversation_id); if(!ids.length) return c.json({conversations:[]}); const [conversations,members,messages]=await Promise.all([db.from('conversations').select('*').in('id',ids),db.from('conversation_members').select('conversation_id,user_id').in('conversation_id',ids),db.from('messages').select('conversation_id,body,created_at,sender_id').in('conversation_id',ids).is('deleted_at',null).order('created_at',{ascending:false}).limit(1000)]); if(conversations.error||members.error||messages.error) fail(503,'Could not load messages.'); const recent=new Map<string,Row>(), unread=new Map<string,number>(); for(const m of messages.data||[]){if(!recent.has(m.conversation_id)) recent.set(m.conversation_id,m); const membership=memberships.find((entry:Row)=>entry.conversation_id===m.conversation_id); if(m.sender_id!==user.id&&(!membership?.last_read_at||m.created_at>membership.last_read_at)) unread.set(m.conversation_id,(unread.get(m.conversation_id)||0)+1);} const others=[...new Set((members.data||[]).filter((m:Row)=>m.user_id!==user.id).map((m:Row)=>m.user_id))]; const people=others.length?checked(await db.from('member_profiles').select('id,name').in('id',others))||[]:[], names=new Map(people.map((p:Row)=>[p.id,p.name])); return c.json({conversations:(conversations.data||[]).map((item:Row)=>({id:item.id,kind:item.kind,teamId:item.team_id,memberNames:(members.data||[]).filter((m:Row)=>m.conversation_id===item.id&&m.user_id!==user.id).map((m:Row)=>names.get(m.user_id)||'member'),lastMessage:recent.get(item.id)||null,muted:memberships.find((m:Row)=>m.conversation_id===item.id)?.muted||false,unreadCount:unread.get(item.id)||0}))}); });
   app.get('/api/conversations/:id/messages', async c => { await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid conversation.'); const messages=checked(await c.get('db').from('messages').select('id,sender_id,body,created_at,read_at').eq('conversation_id',id.data).is('deleted_at',null).order('created_at',{ascending:false}).limit(100))||[]; return c.json({messages:messages.reverse()}); });
-  app.post('/api/conversations/:id/messages', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid conversation.'); await rate(c.get('admin'),`messages:${user.id}`,180,3600); const {body:content}=await body(c,z.object({body:z.string().trim().min(1).max(4000)})); const result=checked(await c.get('db').from('messages').insert({conversation_id:id.data,sender_id:user.id,body:content}).select('id,created_at').single()); const members=checked(await c.get('admin').from('conversation_members').select('user_id,muted').eq('conversation_id',id.data))||[]; for(const m of members) if(m.user_id!==user.id&&!m.muted) await c.get('admin').from('notifications').insert({recipient_id:m.user_id,actor_id:user.id,kind:'message',entity_type:'conversation',entity_id:id.data,body:'You have a new message.'}); return c.json({message:result},201); });
+  app.post('/api/conversations/:id/messages', async c => {
+    const {user}=await member(c), id=z.string().uuid().safeParse(c.req.param('id'));
+    if(!id.success) fail(400,'Invalid conversation.');
+    await rate(c.get('admin'),`messages:${user.id}`,180,3600);
+    const {body:content}=await body(c,z.object({body:z.string().trim().min(1).max(4000)}));
+    const result=checked(await c.get('db').from('messages').insert({conversation_id:id.data,sender_id:user.id,body:content}).select('id,created_at').single());
+    const members=checked(await c.get('admin').from('conversation_members').select('user_id,muted').eq('conversation_id',id.data))||[];
+    for(const m of members) if(m.user_id!==user.id&&!m.muted) {
+      const unread=checked(await c.get('admin').from('notifications').select('id').eq('recipient_id',m.user_id).eq('kind','message').eq('entity_id',id.data).is('read_at',null).limit(1).maybeSingle());
+      if(!unread) await c.get('admin').from('notifications').insert({recipient_id:m.user_id,actor_id:user.id,kind:'message',entity_type:'conversation',entity_id:id.data,body:'You have a new message.'});
+    }
+    return c.json({message:result},201);
+  });
   app.post('/api/conversations/:id/read', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid conversation.'); checked(await c.get('db').from('conversation_members').update({last_read_at:new Date().toISOString()}).eq('conversation_id',id.data).eq('user_id',user.id)); return c.json({ok:true}); });
   app.patch('/api/conversations/:id/preferences', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid conversation.'); const {muted}=await body(c,z.object({muted:z.boolean()})); const changed=checked(await c.get('db').from('conversation_members').update({muted}).eq('conversation_id',id.data).eq('user_id',user.id).select('muted')); if(!changed?.length) fail(404,'Conversation not found.'); return c.json({muted}); });
   app.get('/api/teams', async c => { const {user}=await member(c); const db=c.get('db'), members=checked(await db.from('team_members').select('team_id,role').eq('user_id',user.id))||[], ids=members.map((r:Row)=>r.team_id), teams=ids.length?checked(await db.from('teams').select('*').in('id',ids))||[]:[], tasks=ids.length?checked(await db.from('team_tasks').select('*').in('team_id',ids).order('created_at'))||[]:[]; return c.json({teams:teams.map((t:Row)=>({...t,role:members.find((m:Row)=>m.team_id===t.id)?.role,tasks:tasks.filter((task:Row)=>task.team_id===t.id)}))}); });
@@ -550,15 +567,24 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     ]);
     if(profiles.error||pitchRows.error) fail(503,'Could not load activity.');
     const names=new Map((profiles.data||[]).map((p:Row)=>[p.id,p.name])), requests=new Map((pitchRows.data||[]).map((p:Row)=>[p.id,p.request_id]));
-    const notifications=rows.map((r:Row)=>({...r,actorName:names.get(r.actor_id)||'Club member',targetType:r.entity_type==='pitch'&&requests.has(r.entity_id)?'request':r.entity_type,targetId:requests.get(r.entity_id)||r.entity_id}));
-    return c.json({notifications,unread:rows.filter((r:Row)=>!r.read_at).length});
+    const notifications=groupActivity(rows.map((r:Row)=>({id:String(r.id),kind:String(r.kind),entity_type:r.entity_type||null,entity_id:r.entity_id||null,read_at:r.read_at||null,created_at:r.created_at,actor_id:r.actor_id,body:r.body,actorName:names.get(r.actor_id)||'Club member',targetType:r.entity_type==='pitch'&&requests.has(r.entity_id)?'request':r.entity_type,targetId:requests.get(r.entity_id)||r.entity_id})));
+    return c.json({notifications,unread:notifications.filter((r:Row)=>!r.read_at).length});
   });
   app.post('/api/notifications/read-all', async c => {
     const {user}=await member(c);
     checked(await c.get('db').from('notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',user.id).is('read_at',null));
     return c.json({ok:true});
   });
-  app.post('/api/notifications/:id/read', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid notification.'); checked(await c.get('db').from('notifications').update({read_at:new Date().toISOString()}).eq('id',id.data).eq('recipient_id',user.id)); return c.json({ok:true}); });
+  app.post('/api/notifications/:id/read', async c => {
+    const {user}=await member(c), id=z.string().uuid().safeParse(c.req.param('id')), db=c.get('db');
+    if(!id.success) fail(400,'Invalid notification.');
+    const notice=checked(await db.from('notifications').select('kind,entity_id,entity_type').eq('id',id.data).eq('recipient_id',user.id).maybeSingle());
+    let update=db.from('notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',user.id);
+    if(notice?.entity_id&&((notice.kind==='like'&&notice.entity_type==='post')||(notice.kind==='message'&&notice.entity_type==='conversation')))
+      update=update.eq('kind',notice.kind).eq('entity_id',notice.entity_id);
+    else update=update.eq('id',id.data);
+    checked(await update);return c.json({ok:true});
+  });
   app.get('/api/settings', async c => { const {user}=await member(c); let settings=checked(await c.get('db').from('user_settings').select('*').eq('user_id',user.id).maybeSingle()); if(!settings) settings=checked(await c.get('db').from('user_settings').insert({user_id:user.id}).select('*').single()); return c.json({settings}); });
   app.put('/api/settings', async c => { const {user}=await member(c); const input=await body(c,z.object({profileVisibility:z.enum(['members','connections','private','public']),messagePolicy:z.enum(['connections','members','nobody']),emailAlerts:z.boolean(),inAppAlerts:z.boolean(),theme:z.enum(['light','dark','system'])})); const settings=checked(await c.get('db').from('user_settings').upsert({user_id:user.id,profile_visibility:input.profileVisibility,message_policy:input.messagePolicy,email_alerts:input.emailAlerts,in_app_alerts:input.inAppAlerts,theme:input.theme,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select('*').single()); checked(await c.get('db').from('profiles').update({visibility:input.profileVisibility,message_policy:input.messagePolicy}).eq('id',user.id)); return c.json({settings}); });
   app.post('/api/reports', async c => {
