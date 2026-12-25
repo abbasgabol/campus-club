@@ -159,3 +159,5 @@ html,body{max-width:100%;overflow-x:clip}body{background:#fff;color:var(--ink)}
   .hero-assets .asset-phone{right:6%;top:545px;width:30px;height:60px}
   .hero-assets .asset-sysicon1{right:7%;top:190px;width:30px;height:30px}
 }
+.dream-page{padding:0!important}
+.dream-page>.dream-scene{margin:0}
