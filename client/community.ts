@@ -1,5 +1,6 @@
 import { authClient as auth } from './auth-client';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
+import { renderProductTour } from './product-tour';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -106,7 +107,20 @@ async function initAuth() {
   const signup = route === '/signup';
   const reset = route === '/reset';
   const resetToken = new URLSearchParams(location.search).get('token');
-  const recovery = new URLSearchParams(location.search).get('recovery') === '1';
+  const resetQuery = new URLSearchParams(location.search);
+  const callbackCode = resetQuery.get('code'), callbackToken = resetQuery.get('token_hash') || resetQuery.get('token');
+  if (reset && (callbackCode || callbackToken)) { location.replace('/api/auth/recovery?' + (callbackCode ? 'code=' + encodeURIComponent(callbackCode) : 'token_hash=' + encodeURIComponent(callbackToken!))); return; }
+  let recovery = new URLSearchParams(location.search).get('recovery') === '1';
+  const recoveryFragment = new URLSearchParams(location.hash.replace(/^#/, ''));
+  if (reset && recoveryFragment.get('type') === 'recovery') {
+    const accessToken = recoveryFragment.get('access_token'), refreshToken = recoveryFragment.get('refresh_token');
+    history.replaceState(null, '', location.pathname + location.search);
+    if (accessToken && refreshToken) {
+      const accepted = await auth.acceptRecovery({ accessToken, refreshToken });
+      if (accepted.error) message(status, 'That reset link has expired or was already used. Request a fresh link below.', true);
+      else { recovery = true; history.replaceState(null, '', '/reset/?recovery=1'); }
+    } else message(status, 'That reset link is incomplete. Request a fresh link below.', true);
+  }
   const changingPassword = Boolean(resetToken || recovery);
   if (reset && changingPassword) {
     $('.auth-body h2')!.textContent = 'a fresh start.';
@@ -531,6 +545,7 @@ function bindCardActions() {
 }
 
 async function init() {
+  if (route === '/tour') { renderProductTour(); return; }
   try { config = await api<Config>('/config'); }
   catch {
     config = { ready: false, googleEnabled: false, githubEnabled:false, universityEmailRule: '.edu or .edu.<country>' };

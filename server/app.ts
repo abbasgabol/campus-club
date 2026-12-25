@@ -197,12 +197,24 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     return c.json({ ok: true });
   });
   app.get('/api/auth/recovery', async c => {
-    const token = c.req.query('token_hash');
-    if (!token || token.length > 512) return c.redirect('/reset/?error=expired');
-    const { data, error } = await c.get('db').auth.verifyOtp({ token_hash: token, type: 'recovery' });
+    const token = c.req.query('token_hash') || c.req.query('token'), code = c.req.query('code');
+    if ((!token || token.length > 512) && (!code || code.length > 512)) return c.redirect('/reset/?error=expired');
+    const { data, error } = token
+      ? await c.get('db').auth.verifyOtp({ token_hash: token, type: 'recovery' })
+      : await c.get('db').auth.exchangeCodeForSession(code!);
     if (error || !data.user || !data.session) return c.redirect('/reset/?error=expired');
     setCookie(c, 'cc-recovery', signTicket(c.get('config').OTP_SECRET, data.user.id, data.session.access_token), { httpOnly: true, secure: c.get('config').APP_URL.startsWith('https:'), sameSite: 'lax', path: '/', maxAge: 600 });
     return c.redirect('/reset/?recovery=1');
+  });
+  app.post('/api/auth/recovery', async c => {
+    const { accessToken, refreshToken } = await body(c, z.object({ accessToken: z.string().min(20).max(4096), refreshToken: z.string().min(20).max(4096) }));
+    const { data, error } = await c.get('db').auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+    const recoveryUser = data.user, recoverySession = data.session;
+    if (error) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
+    if (!recoveryUser) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
+    if (!recoverySession) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
+    setCookie(c, 'cc-recovery', signTicket(c.get('config').OTP_SECRET, recoveryUser!.id, recoverySession!.access_token), { httpOnly: true, secure: c.get('config').APP_URL.startsWith('https:'), sameSite: 'lax', path: '/', maxAge: 600 });
+    return c.json({ ok: true });
   });
   app.post('/api/auth/reset-password', async c => {
     const { newPassword } = await body(c, z.object({ newPassword: passwordSchema }));

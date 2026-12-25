@@ -20,5 +20,6 @@ export const authClient = {
   signOut: () => request('sign-out', {}),
   getSession: () => request('session'),
   requestPasswordReset: (body: { email: string; redirectTo?: string }) => request('request-password-reset', body),
+  acceptRecovery: (body: { accessToken: string; refreshToken: string }) => request('recovery', body),
   resetPassword: (body: { newPassword: string; token?: string }) => request('reset-password', body),
 };
