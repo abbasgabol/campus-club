@@ -9,6 +9,7 @@ import { credentialsMatch, sessionClient, serviceClient } from './supabase.js';
 import { avatarType, digest, emailSchema, generateOtp, institutionalDomain, passwordSchema, profileSchema, signTicket, verifyTicket } from './security.js';
 import { sendInstitutionCode, sendTransactionalAlert } from './email.js';
 import { sortFeedEntries } from './feed-order.js';
+import { rankForYou } from './feed-ranking.js';
 import { groupActivity } from './activity-groups.js';
 
 type AppEnv = { Variables: { config: Config; db: SupabaseClient; admin: SupabaseClient; user: User } };
@@ -339,7 +340,7 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   });
   app.get('/api/feed', async c => {
     const { user } = await member(c), db = c.get('db');
-    const parsed = z.object({ tab: z.enum(['latest','following','saved']).default('latest'), page: z.coerce.number().int().min(1).max(500).default(1) }).safeParse(c.req.query());
+    const parsed = z.object({ tab: z.enum(['latest','for-you','following','saved']).default('latest'), page: z.coerce.number().int().min(1).max(500).default(1) }).safeParse(c.req.query());
     if (!parsed.success) fail(400,'Check the feed filters.');
     const filters=parsed.data!;
     let query = db.from('posts').select('id,author_id,kind,body,link_url,image_path,image_alt,image_data,poll_options,created_at,updated_at').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).range((filters.page-1)*20,filters.page*20);
@@ -355,7 +356,18 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
       if(!rows.length)return c.json({posts:[],page:filters.page,hasMore:false});
       query=query.in('id',rows.map((row:Row)=>row.post_id));
     }
-    let all:Row[]=checked(await query)||[];
+    let all:Row[]=[];
+    if(filters.tab==='for-you') {
+      const candidates=checked(await db.from('posts').select('id,author_id,created_at').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(200))||[];
+      const authorIds=[...new Set([user.id,...candidates.map((p:Row)=>p.author_id)])];
+      const [profiles,follows,calls]=await Promise.all([db.from('member_profiles').select('id,skills,interests').in('id',authorIds),db.from('follows').select('followed_id').eq('follower_id',user.id),db.from('collaboration_requests').select('owner_id').eq('status','open').in('owner_id',authorIds)]);
+      const authors=new Map((checked(profiles)||[]).map((p:Row)=>[p.id,p]));
+      const ranked=rankForYou(candidates as {id:string;author_id:string;created_at:string}[],{viewer:authors.get(user.id)||{},authors,followed:new Set((checked(follows)||[]).map((r:Row)=>r.followed_id)),openCallOwners:new Set((checked(calls)||[]).map((r:Row)=>r.owner_id)),now:Date.now()});
+      const page=ranked.slice((filters.page-1)*20,filters.page*20+1), ids=page.map(p=>p.id);
+      const rows=ids.length?checked(await db.from('posts').select('*').in('id',ids))||[]:[];
+      const byId=new Map(rows.map((p:Row)=>[p.id,p]));
+      all=page.flatMap(p=>byId.has(p.id)?[{...byId.get(p.id),_reasons:p._reasons}]:[]);
+    } else all=checked(await query)||[];
     if(filters.tab==='following') {
       const followed=checked(await db.from('follows').select('followed_id').eq('follower_id',user.id))||[];
       const reposts=checked(await db.from('reposts').select('post_id,user_id,commentary,created_at').in('user_id',followed.map((r:Row)=>r.followed_id)).order('created_at',{ascending:false}).range(0,filters.page*20))||[];
@@ -375,7 +387,7 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const votes=ids.length?checked(await db.from('poll_votes').select('post_id,user_id,option_text').in('post_id',ids))||[]:[];
     const bookmarks=ids.length?checked(await db.from('post_bookmarks').select('post_id').eq('user_id',user.id).in('post_id',ids))||[]:[];
     const ownReposts=ids.length?checked(await db.from('reposts').select('post_id').eq('user_id',user.id).in('post_id',ids))||[]:[];
-    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageData:p.image_data,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,saved:bookmarks.some((b:Row)=>b.post_id===p.id),reposted:ownReposts.some((r:Row)=>r.post_id===p.id),repostBy:p._repost&&byId.has(p._repost.user_id)?{name:byId.get(p._repost.user_id)!.name,username:byId.get(p._repost.user_id)!.username}:null,repostComment:p._repost?.commentary||null,repostedAt:p._repost?.created_at||null,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
+    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,why:p._reasons||null,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageData:p.image_data,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,saved:bookmarks.some((b:Row)=>b.post_id===p.id),reposted:ownReposts.some((r:Row)=>r.post_id===p.id),repostBy:p._repost&&byId.has(p._repost.user_id)?{name:byId.get(p._repost.user_id)!.name,username:byId.get(p._repost.user_id)!.username}:null,repostComment:p._repost?.commentary||null,repostedAt:p._repost?.created_at||null,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
     return c.json({posts:result,page:filters.page,hasMore:all.length>20});
   });
   app.get('/api/posts/:id', async c => {
