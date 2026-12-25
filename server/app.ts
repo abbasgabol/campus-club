@@ -566,6 +566,21 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     checked(await c.get('db').from('follows').delete().eq('follower_id',user.id).eq('followed_id',targetId.data));
     return c.json({following:false});
   });
+  app.get('/api/members/:username', async c => {
+    const {user}=await member(c), db=c.get('db'), username=c.req.param('username').toLowerCase();
+    const profile=checked(await db.from('member_profiles').select('*').eq('username',username).maybeSingle());
+    if(!profile) fail(404,'Profile not found.');
+    const [follow,connection,projects]=await Promise.all([
+      db.from('follows').select('follower_id').eq('follower_id',user.id).eq('followed_id',profile!.id).maybeSingle(),
+      db.from('connections').select('id,status,sender_id,recipient_id,note').or(`and(sender_id.eq.${user.id},recipient_id.eq.${profile!.id}),and(sender_id.eq.${profile!.id},recipient_id.eq.${user.id})`).maybeSingle(),
+      db.from('projects').select('id,title,tagline,description,tags,live_url,github_url,role').eq('owner_id',profile!.id).limit(50)
+    ]);
+    if(follow.error||connection.error||projects.error) fail(503,'Could not load this profile.');
+    const row=connection.data;
+    return c.json({profile:await publicProfile(profile!,db),following:!!follow.data,
+      connection:row&&['pending','accepted'].includes(row.status)?{id:row.id,status:row.status,direction:row.sender_id===user.id?'outgoing':'incoming',note:row.note}:null,
+      projects:projects.data||[],isSelf:profile!.id===user.id});
+  });
   app.get('/api/connections', async c => {
     const { user } = await member(c), db = c.get('db');
     const tab = z.enum(['incoming', 'sent', 'accepted']).safeParse(c.req.query('tab') || 'incoming');
@@ -578,15 +593,21 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const allRows = checked(await query) || [], rows = allRows.slice(0, 20), ids = rows.map(row => row.sender_id === user.id ? row.recipient_id : row.sender_id);
     const people = ids.length ? checked(await db.from('member_profiles').select('*').in('id', ids)) || [] : [];
     const profiles = new Map(people.map(row => [row.id, row]));
-    const connections = await Promise.all(rows.filter(row => profiles.has(row.sender_id === user.id ? row.recipient_id : row.sender_id)).map(async row => ({ id: row.id, status: row.status, createdAt: row.created_at, person: await publicProfile(profiles.get(row.sender_id === user.id ? row.recipient_id : row.sender_id)!, db) })));
+    const followRows=ids.length?checked(await db.from('follows').select('followed_id').eq('follower_id',user.id).in('followed_id',ids))||[]:[];
+    const following=new Set(followRows.map((row:Row)=>row.followed_id));
+    const connections = await Promise.all(rows.filter(row => profiles.has(row.sender_id === user.id ? row.recipient_id : row.sender_id)).map(async row => {
+      const personId=row.sender_id===user.id?row.recipient_id:row.sender_id;
+      return {id:row.id,status:row.status,createdAt:row.created_at,note:row.note,person:{...await publicProfile(profiles.get(personId)!,db),following:following.has(personId)}};
+    }));
     return c.json({ connections, page, hasMore: allRows.length > 20 });
   });
   app.post('/api/connections', async c => {
     const {user}=await member(c), db=c.get('db');
-    const {recipientId}=await body(c,z.object({recipientId:z.string().uuid()}));
+    const {recipientId,note}=await body(c,z.object({recipientId:z.string().uuid(),note:z.string().trim().max(200).default('')}));
     const previous=checked(await db.from('connections').select('id,status').or(`and(sender_id.eq.${user.id},recipient_id.eq.${recipientId}),and(sender_id.eq.${recipientId},recipient_id.eq.${user.id})`).maybeSingle());
     const result=rpcResult(checked(await db.rpc('send_connection',{p_recipient:recipientId})));
     if((!previous||!['pending','accepted'].includes(previous.status))&&result.connection?.status==='pending') {
+      if(note) checked(await c.get('admin').from('connections').update({note}).eq('id',result.connection.id));
       await c.get('admin').from('notifications').insert({recipient_id:recipientId,actor_id:user.id,kind:'connection',entity_type:'connection',entity_id:result.connection.id,body:'Sent you a connection request.'});
     }
     return c.json({connection:result.connection});
