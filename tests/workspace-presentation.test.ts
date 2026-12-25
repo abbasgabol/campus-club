@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange } from '../client/workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange, groupThreadComments } from '../client/workspace-presentation';
 
 test('profile links and missing usernames', () => {
   assert.equal(memberProfileHref('sara_k'), '#member:sara_k');
@@ -39,4 +39,9 @@ test('optimistic changes apply immediately and roll back on failure', async () =
   assert.equal(value, 0);
   assert.equal(await optimisticChange(() => { value = 2; }, async () => 'ok', () => { value = 0; }), 'ok');
   assert.equal(value, 2);
+});
+
+test('comments group replies under their parent and retain orphaned replies', () => {
+  const groups = groupThreadComments([{id:'a'}, {id:'b',parentId:'a'}, {id:'c',parentId:'missing'}]);
+  assert.deepEqual(groups.map(g=>[g.comment.id,g.replies.map(r=>r.id)]), [['a',['b']],['c',[]]]);
 });

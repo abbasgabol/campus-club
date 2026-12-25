@@ -1967,3 +1967,8 @@ body.cc-member-page .cc-message.is-error {
 .cc-workspace .cc-field[hidden] {
   display: none;
 }
+.cc-comment-replies:not(:empty) {
+  margin-inline-start: 1.25rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--cc-border, #c5d3ef);
+}

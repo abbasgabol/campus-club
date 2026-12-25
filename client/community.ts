@@ -2,7 +2,7 @@ import { authClient as auth } from './auth-client';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { renderProductTour } from './product-tour';
 import { workspaceNavigation, workspaceViewLabel } from './workspace-navigation';
-import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange } from './workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange, groupThreadComments } from './workspace-presentation';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -581,29 +581,56 @@ async function singlePostView(id:string) {
      api<{comments:{id:string;body:string;createdAt:string;author:Profile|null}[]}>('/posts/'+encodeURIComponent(id)+'/comments')
    ]);
    if(!root.isConnected)return;
-   root.innerHTML=`<article class="cc-person-card cc-feed-card">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}<p>${esc(p.body)}</p><section><h2>comments</h2>${comments.map(c=>`<div class="cc-comment">${authorByline(c.author,c.createdAt)}${moderationMenu('comment',c.id,c.author?.id)}<p>${esc(c.body)}</p></div>`).join('')||'<p>No comments yet.</p>'}<form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form></section></article>`;
+   root.innerHTML=`<article class="cc-person-card cc-feed-card">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}<p>${esc(p.body)}</p><section><h2>comments</h2>${'<div data-comment-list>'+commentTreeMarkup(comments)+'</div>'}||'<p>No comments yet.</p>'}<form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form></section></article>`;
+   bindThreadActions(root.querySelector<HTMLElement>('[data-comment-list]')!,id);
    root.querySelector('form')!.onsubmit=async e=>{
      e.preventDefault();const form=e.currentTarget as HTMLFormElement,input=form.querySelector('input')!,body=input.value.trim();if(!body)return;
      const item=document.createElement('div');item.innerHTML=commentMarkup({id:'',body,createdAt:new Date().toISOString(),author:me.profile});
      try{await optimisticChange(()=>{form.before(item);input.value='';},async()=>{
        const {comment}=await api<{comment:{id:string;createdAt:string}}>('/posts/'+encodeURIComponent(id)+'/comments',{method:'POST',body:JSON.stringify({body})});
-       item.innerHTML=commentMarkup({...comment,body,author:me.profile});
+       item.innerHTML=commentTreeMarkup([{...comment,body,author:me.profile}]);
      },()=>{item.remove();if(!input.value)input.value=body;});}catch(error){guardedError(error,$('#cc-global-message'));}
    };
  } catch(error){root.innerHTML=empty('post unavailable.','This post may have been removed.');guardedError(error,$('#cc-global-message'));}
 }
 type ThreadComment = {id:string;body:string;createdAt:string;author:Profile|null;parentId?:string|null};
 function commentMarkup(c:ThreadComment) {
- return `<div class="cc-comment">${authorByline(c.author,c.createdAt)}${moderationMenu('comment',c.id,c.author?.id)}<p>${esc(c.body)}</p></div>`;
+ return `<div class="cc-comment" data-comment-id="${esc(c.id)}">${authorByline(c.author,c.createdAt)}${c.id?moderationMenu('comment',c.id,c.author?.id):''}<p data-comment-body>${esc(c.body)}</p>${c.id?`<div class="cc-card-actions">${!c.parentId?`<button class="cc-quiet-button" data-reply-comment="${esc(c.id)}">reply</button>`:''}${c.author?.id===me.user.id?`<button class="cc-quiet-button" data-edit-comment="${esc(c.id)}">edit</button><button class="cc-quiet-button" data-delete-comment="${esc(c.id)}">delete</button>`:''}</div>`:''}</div>`;
+}
+function commentTreeMarkup(comments:ThreadComment[]) {
+ return groupThreadComments(comments).map(({comment,replies})=>`<div class="cc-comment-group">${commentMarkup(comment)}<div class="cc-comment-replies">${replies.map(commentMarkup).join('')}</div></div>`).join('');
+}
+function bindThreadActions(root:HTMLElement,postId:string) {
+ if(root.dataset.threadBound)return;root.dataset.threadBound='true';
+ root.addEventListener('click',async event=>{
+   const button=(event.target as Element).closest<HTMLButtonElement>('[data-reply-comment],[data-edit-comment],[data-delete-comment]');
+   if(!button)return;
+   const comment=button.closest<HTMLElement>('.cc-comment')!, body=comment.querySelector<HTMLElement>('[data-comment-body]')!;
+   if(button.dataset.replyComment) {
+     if(comment.querySelector('form'))return;
+     const form=document.createElement('form');form.className='cc-pitch-form';form.innerHTML='<input name="body" required maxlength="1200" aria-label="Reply" placeholder="write a reply"><button class="cc-button cc-primary">reply</button>';comment.append(form);form.querySelector('input')!.focus();
+     form.onsubmit=async e=>{e.preventDefault();const input=form.querySelector('input')!,text=input.value.trim();if(!text)return;
+       try{const {comment:created}=await api<{comment:{id:string;createdAt:string}}>(`/posts/${postId}/comments`,{method:'POST',body:JSON.stringify({body:text,parentId:button.dataset.replyComment})});
+         const replies=comment.parentElement?.querySelector('.cc-comment-replies');replies?.insertAdjacentHTML('beforeend',commentMarkup({...created,body:text,author:me.profile,parentId:button.dataset.replyComment}));form.remove();
+       }catch(error){guardedError(error,$('#cc-global-message'));}};
+   } else if(button.dataset.editComment) {
+     const text=window.prompt('Edit your comment',body.textContent||'')?.trim();if(!text)return;const previous=body.textContent;
+     try{await optimisticChange(()=>{body.textContent=text;},()=>api('/comments/'+button.dataset.editComment,{method:'PATCH',body:JSON.stringify({body:text})}),()=>{body.textContent=previous;});}catch(error){guardedError(error,$('#cc-global-message'));}
+   } else if(button.dataset.deleteComment) {
+     if(!await confirmAction('delete this comment?','Your comment will be removed.','delete comment'))return;
+     try{await optimisticChange(()=>{comment.hidden=true;},()=>api('/comments/'+button.dataset.deleteComment,{method:'DELETE'}),()=>{comment.hidden=false;});comment.remove();}catch(error){guardedError(error,$('#cc-global-message'));}
+   }
+ });
 }
 async function openThread(box:HTMLElement,postId:string, countButton:HTMLButtonElement) {
  box.hidden=!box.hidden;
  if(box.hidden||box.dataset.loaded==='true')return;
  try {
    const {comments}=await api<{comments:ThreadComment[]}>('/posts/'+postId+'/comments');
-   box.innerHTML=`<div data-comment-list>${comments.map(commentMarkup).join('')}</div><form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form>`;
+   box.innerHTML=`<div data-comment-list>${commentTreeMarkup(comments)}</div><form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form>`;
    box.dataset.loaded='true';
    const list=box.querySelector<HTMLElement>('[data-comment-list]')!, form=box.querySelector('form')!, input=form.querySelector('input')!;
+   bindThreadActions(list,postId);
    form.onsubmit=async event=>{
      event.preventDefault();const body=input.value.trim();if(!body)return;
      const item=document.createElement('div');item.innerHTML=commentMarkup({id:'',body,createdAt:new Date().toISOString(),author:me.profile});
@@ -613,7 +640,7 @@ async function openThread(box:HTMLElement,postId:string, countButton:HTMLButtonE
          list.append(item);input.value='';countButton.textContent=`${count+1} ${count+1===1?'comment':'comments'}`;
        },async()=>{
          const {comment}=await api<{comment:{id:string;createdAt:string}}>('/posts/'+postId+'/comments',{method:'POST',body:JSON.stringify({body})});
-         item.innerHTML=commentMarkup({...comment,body,author:me.profile});
+       item.innerHTML=commentTreeMarkup([{...comment,body,author:me.profile}]);
        },()=>{item.remove();if(!input.value)input.value=body;countButton.textContent=previous;});
      } catch(error){guardedError(error,$('#cc-global-message'));}
    };

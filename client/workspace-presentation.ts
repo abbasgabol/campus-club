@@ -12,6 +12,14 @@ export async function optimisticChange<T>(apply: () => void, request: () => Prom
   }
 }
 
+export function groupThreadComments<T extends {id:string;parentId?:string|null}>(comments:T[]) {
+  const roots=comments.filter(comment=>!comment.parentId);
+  const ids=new Set(roots.map(comment=>comment.id));
+  const groups=roots.map(comment=>({comment,replies:comments.filter(reply=>reply.parentId===comment.id)}));
+  for(const comment of comments) if(comment.parentId&&!ids.has(comment.parentId)) groups.push({comment,replies:[]});
+  return groups;
+}
+
 export type SearchCategory = 'people' | 'communities' | 'projects' | 'posts' | 'requests' | 'events';
 
 export function notificationDestination(type: unknown, id: unknown): string {
