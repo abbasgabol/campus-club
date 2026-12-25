@@ -412,10 +412,10 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   app.post('/api/posts/:id/comments', async c => {
     const {user}=await member(c); await requireLegal(c,user.id); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); await rate(c.get('admin'),`comments:${user.id}`,60,3600);
     const {body:comment,parentId}=await body(c,z.object({body:z.string().trim().min(1).max(1200),parentId:z.string().uuid().optional().nullable()}));
-    checked(await c.get('db').from('comments').insert({post_id:id.data,author_id:user.id,parent_id:parentId||null,body:comment}));
+    const created=checked(await c.get('db').from('comments').insert({post_id:id.data,author_id:user.id,parent_id:parentId||null,body:comment}).select('id,created_at').single());
     const post=checked(await c.get('admin').from('posts').select('author_id').eq('id',id.data).maybeSingle());
     if(post?.author_id&&post.author_id!==user.id) await c.get('admin').from('notifications').insert({recipient_id:post.author_id,actor_id:user.id,kind:'comment',entity_type:'post',entity_id:id.data,body:'Someone commented on your post.'});
-    return c.json({ok:true},201);
+    return c.json({comment:{id:created!.id,createdAt:created!.created_at}},201);
   });
   app.get('/api/projects', async c => {
     await member(c); const rows=checked(await c.get('db').from('projects').select('*').order('updated_at',{ascending:false}).limit(50))||[]; return c.json({projects:rows});

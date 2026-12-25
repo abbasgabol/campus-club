@@ -2,7 +2,7 @@ import { authClient as auth } from './auth-client';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { renderProductTour } from './product-tour';
 import { workspaceNavigation, workspaceViewLabel } from './workspace-navigation';
-import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination } from './workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange } from './workspace-presentation';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -473,7 +473,15 @@ function header(eyebrow: string, title: string, description: string) { return `<
 const loading = '';
 function empty(title: string, description: string, _symbol = '☻') { return `<div class="cc-empty"><h2>${title}</h2>${description ? `<p>${description}</p>` : ''}</div>`; }
 function followSuggestionCard(person:Person,compact=false){const profileHref=person.username?`#member:${encodeURIComponent(person.username)}`:'#search';const why=(person.matchReasons||[]).slice(0,2).join(' · ')||'A good person to know';return `<article class="cc-follow-suggestion ${compact?'is-compact':''}"><a class="cc-follow-avatar" href="${esc(profileHref)}">${person.avatarUrl?`<img class="cc-avatar-photo" src="${esc(person.avatarUrl)}" alt="">`:`<span class="cc-avatar ${palette(person.id)}">${initials(person.name)}</span>`}</a><div class="cc-follow-copy"><a href="${esc(profileHref)}"><strong>${esc(person.name)}</strong></a><small>${person.username?`@${esc(person.username)} · `:''}${esc(roleLabel(person.role))} · ${esc(person.institutionName)}</small>${compact?'':`<p>${esc(why)}</p>`}</div><button type="button" class="cc-follow-button ${person.following?'is-following':''}" data-follow-id="${esc(person.id)}" data-following="${person.following?'true':'false'}" aria-pressed="${person.following?'true':'false'}">${person.following?'following':'follow'}</button></article>`;}
-function bindFollowButtons(root:ParentNode=document){root.querySelectorAll<HTMLButtonElement>('[data-follow-id]').forEach(button=>button.onclick=async()=>{const targetId=button.dataset.followId!,following=button.dataset.following==='true';button.disabled=true;try{await api(following?`/follows/${encodeURIComponent(targetId)}`:'/follows',{method:following?'DELETE':'POST',...(following?{}:{body:JSON.stringify({targetId})})});button.dataset.following=String(!following);button.setAttribute('aria-pressed',String(!following));button.classList.toggle('is-following',!following);button.textContent=following?'follow':'following';}catch(error){guardedError(error,$('#cc-global-message'));}finally{button.disabled=false;}});}
+function bindFollowButtons(root:ParentNode=document) {
+ root.querySelectorAll<HTMLButtonElement>('[data-follow-id]').forEach(button=>button.onclick=async()=>{
+   const targetId=button.dataset.followId!,following=button.dataset.following==='true';
+   const paint=(value:boolean)=>{button.dataset.following=String(value);button.setAttribute('aria-pressed',String(value));button.classList.toggle('is-following',value);button.textContent=value?'following':'follow';};
+   button.disabled=true;
+   try{await optimisticChange(()=>paint(!following),()=>api(following?`/follows/${encodeURIComponent(targetId)}`:'/follows',{method:following?'DELETE':'POST',...(following?{}:{body:JSON.stringify({targetId})})}),()=>paint(following));}
+   catch(error){guardedError(error,$('#cc-global-message'));}finally{button.disabled=false;}
+ });
+}
 function profileCard(person: Person, connection?: Connection, connectionTab?: string) {
   let actions = '';
   if (connection && connectionTab === 'incoming') actions = `<button class="cc-button cc-primary" data-action="accept" data-connection="${esc(connection.id)}">accept hello</button><button class="cc-quiet-button" data-action="decline" data-connection="${esc(connection.id)}">decline</button>`;
@@ -561,8 +569,42 @@ async function singlePostView(id:string) {
    ]);
    if(!root.isConnected)return;
    root.innerHTML=`<article class="cc-person-card cc-feed-card">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}<p>${esc(p.body)}</p><section><h2>comments</h2>${comments.map(c=>`<div class="cc-comment">${authorByline(c.author,c.createdAt)}${moderationMenu('comment',c.id,c.author?.id)}<p>${esc(c.body)}</p></div>`).join('')||'<p>No comments yet.</p>'}<form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form></section></article>`;
-   root.querySelector('form')!.onsubmit=async e=>{e.preventDefault();const form=e.currentTarget as HTMLFormElement;try{await api('/posts/'+encodeURIComponent(id)+'/comments',{method:'POST',body:JSON.stringify({body:new FormData(form).get('body')})});await singlePostView(id);}catch(error){guardedError(error,$('#cc-global-message'));}};
+   root.querySelector('form')!.onsubmit=async e=>{
+     e.preventDefault();const form=e.currentTarget as HTMLFormElement,input=form.querySelector('input')!,body=input.value.trim();if(!body)return;
+     const item=document.createElement('div');item.innerHTML=commentMarkup({id:'',body,createdAt:new Date().toISOString(),author:me.profile});
+     try{await optimisticChange(()=>{form.before(item);input.value='';},async()=>{
+       const {comment}=await api<{comment:{id:string;createdAt:string}}>('/posts/'+encodeURIComponent(id)+'/comments',{method:'POST',body:JSON.stringify({body})});
+       item.innerHTML=commentMarkup({...comment,body,author:me.profile});
+     },()=>{item.remove();if(!input.value)input.value=body;});}catch(error){guardedError(error,$('#cc-global-message'));}
+   };
  } catch(error){root.innerHTML=empty('post unavailable.','This post may have been removed.');guardedError(error,$('#cc-global-message'));}
+}
+type ThreadComment = {id:string;body:string;createdAt:string;author:Profile|null;parentId?:string|null};
+function commentMarkup(c:ThreadComment) {
+ return `<div class="cc-comment">${authorByline(c.author,c.createdAt)}${moderationMenu('comment',c.id,c.author?.id)}<p>${esc(c.body)}</p></div>`;
+}
+async function openThread(box:HTMLElement,postId:string, countButton:HTMLButtonElement) {
+ box.hidden=!box.hidden;
+ if(box.hidden||box.dataset.loaded==='true')return;
+ try {
+   const {comments}=await api<{comments:ThreadComment[]}>('/posts/'+postId+'/comments');
+   box.innerHTML=`<div data-comment-list>${comments.map(commentMarkup).join('')}</div><form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form>`;
+   box.dataset.loaded='true';
+   const list=box.querySelector<HTMLElement>('[data-comment-list]')!, form=box.querySelector('form')!, input=form.querySelector('input')!;
+   form.onsubmit=async event=>{
+     event.preventDefault();const body=input.value.trim();if(!body)return;
+     const item=document.createElement('div');item.innerHTML=commentMarkup({id:'',body,createdAt:new Date().toISOString(),author:me.profile});
+     const previous=countButton.textContent||'', count=Number.parseInt(previous)||0;
+     try {
+       await optimisticChange(()=>{
+         list.append(item);input.value='';countButton.textContent=`${count+1} ${count+1===1?'comment':'comments'}`;
+       },async()=>{
+         const {comment}=await api<{comment:{id:string;createdAt:string}}>('/posts/'+postId+'/comments',{method:'POST',body:JSON.stringify({body})});
+         item.innerHTML=commentMarkup({...comment,body,author:me.profile});
+       },()=>{item.remove();if(!input.value)input.value=body;countButton.textContent=previous;});
+     } catch(error){guardedError(error,$('#cc-global-message'));}
+   };
+ } catch(error){box.dataset.loaded='false';guardedError(error,$('#cc-global-message'));}
 }
 async function feedView() {
  const viewRoot=beginView(); const $=scopedViewQuery(viewRoot);
@@ -579,11 +621,24 @@ async function feedView() {
       const widgets=[people.length?`<section class="cc-feed-people-widget"><div class="cc-feed-widget-heading"><div><span>PEOPLE YOU MIGHT CLICK WITH</span><h2>good teammates, one hello away.</h2></div><a href="#search">search people ${iconMarkup('arrow')}</a></div><div class="cc-feed-suggestion-list">${people.map(person=>followSuggestionCard(person)).join('')}</div></section>`:'',openCalls.length?`<section class="cc-feed-calls-widget"><div class="cc-feed-widget-heading"><div><span>OPEN TEAMMATE CALLS</span><h2>build something together.</h2></div><a href="#collaborate">see all ${iconMarkup('arrow')}</a></div>${openCalls.map(call=>teamCallWidget(call)).join('')}</section>`:''].join('');
       if(widgets){const midpoint=Math.min(Math.max(0,Math.floor(root.children.length/2)),Math.max(0,root.children.length-1));const anchor=root.children.item(midpoint);if(anchor)anchor.insertAdjacentHTML('beforebegin',widgets);else root.insertAdjacentHTML('beforeend',widgets);bindFollowButtons(root);bindTeamCallWidgets(root);}
     }
-    root.querySelectorAll<HTMLButtonElement>('[data-like-post]').forEach(b=>b.onclick=async()=>{try{await api('/posts/'+b.dataset.likePost+'/like',{method:'POST'});if(viewRoot.isConnected) await feedView();}catch(error){guardedError(error,$('#cc-global-message'));}});
-    root.querySelectorAll<HTMLButtonElement>('[data-vote]').forEach(b=>b.onclick=async()=>{try{await api('/posts/'+b.dataset.vote+'/vote',{method:'POST',body:JSON.stringify({option:b.dataset.option})});message($('#cc-global-message'),'Your vote was counted.');}catch(error){guardedError(error,$('#cc-global-message'));}});
-    root.querySelectorAll<HTMLButtonElement>('[data-repost]').forEach(b=>b.onclick=async()=>{try{await api('/posts/'+b.dataset.repost+'/repost',{method:'POST',body:JSON.stringify({commentary:''})});message($('#cc-global-message'),'Reposted to your circle.');}catch(error){guardedError(error,$('#cc-global-message'));}});
+    root.querySelectorAll<HTMLButtonElement>('[data-like-post]').forEach(button=>button.onclick=async()=>{
+      const liked=button.getAttribute('aria-pressed')==='true', previous=button.innerHTML, count=Number.parseInt(button.textContent||'0')||0;
+      const paint=()=>{button.setAttribute('aria-pressed',String(!liked));button.setAttribute('aria-label',`${liked?'Like':'Unlike'} post`);button.innerHTML=iconMarkup('heart')+' '+Math.max(0,count+(liked?-1:1));};
+      try{button.disabled=true;await optimisticChange(paint,()=>api('/posts/'+button.dataset.likePost+'/like',{method:'POST'}),()=>{button.innerHTML=previous;button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',`${liked?'Unlike':'Like'} post`);});}
+      catch(error){guardedError(error,$('#cc-global-message'));}finally{button.disabled=false;}
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-vote]').forEach(button=>button.onclick=async()=>{
+      const siblings=[...button.parentElement!.querySelectorAll<HTMLButtonElement>('button')], previous=siblings.map(b=>b.getAttribute('aria-pressed'));
+      try{await optimisticChange(()=>siblings.forEach(b=>b.setAttribute('aria-pressed',String(b===button))),()=>api('/posts/'+button.dataset.vote+'/vote',{method:'POST',body:JSON.stringify({option:button.dataset.option})}),()=>siblings.forEach((b,i)=>{if(previous[i]===null)b.removeAttribute('aria-pressed');else b.setAttribute('aria-pressed',previous[i]!);}));}
+      catch(error){guardedError(error,$('#cc-global-message'));}
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-repost]').forEach(button=>button.onclick=async()=>{
+      const previous=button.textContent;
+      try{button.disabled=true;await optimisticChange(()=>{button.textContent='reposted';},()=>api('/posts/'+button.dataset.repost+'/repost',{method:'POST',body:JSON.stringify({commentary:''})}),()=>{button.textContent=previous;});}
+      catch(error){guardedError(error,$('#cc-global-message'));}finally{button.disabled=false;}
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-delete-post]').forEach(b=>b.onclick=async()=>{if(!await confirmAction('remove this post?','The post will be removed from the club feed.','remove post'))return;try{await api('/posts/'+b.dataset.deletePost,{method:'DELETE'});if(viewRoot.isConnected) await feedView();}catch(error){guardedError(error,$('#cc-global-message'));}});
-    root.querySelectorAll<HTMLButtonElement>('[data-show-comments]').forEach(b=>b.onclick=async()=>{const box=root.querySelector<HTMLElement>(`[data-comments-for="${CSS.escape(b.dataset.showComments!)}"]`)!;box.hidden=!box.hidden;if(box.hidden)return;try{const result=await api<{comments:{id:string;body:string;createdAt:string;author:Profile|null}[]}>(`/posts/${b.dataset.showComments}/comments`);box.innerHTML=`${result.comments.map(c=>`<div class="cc-comment">${authorByline(c.author,c.createdAt)}${moderationMenu('comment',c.id,c.author?.id)}${moderationMenu('comment',c.id,c.author?.id)}<p>${esc(c.body)}</p></div>`).join('')}<form data-comment-form="${esc(b.dataset.showComments)}"><input name="body" required maxlength="1200" placeholder="add a thoughtful reply"><button class="cc-button" type="submit">reply</button></form>`;box.querySelector('form')!.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget as HTMLFormElement;try{await api(`/posts/${b.dataset.showComments}/comments`,{method:'POST',body:JSON.stringify({body:new FormData(f).get('body')})});if(viewRoot.isConnected) await feedView();}catch(error){guardedError(error,$('#cc-global-message'));}});}catch(error){guardedError(error,$('#cc-global-message'));}});
+    root.querySelectorAll<HTMLButtonElement>('[data-show-comments]').forEach(button=>button.onclick=()=>{const box=root.querySelector<HTMLElement>(`[data-comments-for="${CSS.escape(button.dataset.showComments!)}"]`)!;void openThread(box,button.dataset.showComments!,button);});
   }catch(error){$('#feed-posts')!.innerHTML=empty('the feed could not load.','Refresh and try again.','☁');guardedError(error,$('#cc-global-message'));}
 }
 let feedTab:'latest'|'following'='latest';
@@ -609,7 +664,12 @@ async function collaborateView(){
 async function communitiesView(){
  const viewRoot=beginView(); const $=scopedViewQuery(viewRoot);
  $('#cc-view')!.innerHTML=`${header('find your people by the things you love.','spaces.','Join a space to share resources, ask questions, and find collaborators.')}<div id="community-list">${loading}</div>`;
- try{const {communities}=await api<{communities:{id:string;name:string;description:string;domainTag:string;joined:boolean}[]}>('/communities');$('#community-list')!.innerHTML=communities.map(g=>`<article class="cc-person-card"><span class="cc-role">${esc(g.domainTag)}</span><h2>${esc(g.name)}</h2><p>${esc(g.description)}</p><button class="cc-button ${g.joined?'':'cc-primary'}" data-community="${esc(g.id)}" data-joined="${g.joined}">${g.joined?'leave space':'join space'}</button></article>`).join('')||empty('spaces are getting ready.','Check back soon for your first community.','◉');viewRoot.querySelectorAll<HTMLButtonElement>('[data-community]').forEach(b=>b.onclick=async()=>{try{const path='/communities/'+b.dataset.community+'/join';await api(path,{method:b.dataset.joined==='true'?'DELETE':'POST'});if(viewRoot.isConnected) await communitiesView();}catch(error){guardedError(error,$('#cc-global-message'));}});}catch(error){guardedError(error,$('#cc-global-message'));}
+ try{const {communities}=await api<{communities:{id:string;name:string;description:string;domainTag:string;joined:boolean}[]}>('/communities');$('#community-list')!.innerHTML=communities.map(g=>`<article class="cc-person-card"><span class="cc-role">${esc(g.domainTag)}</span><h2>${esc(g.name)}</h2><p>${esc(g.description)}</p><button class="cc-button ${g.joined?'':'cc-primary'}" data-community="${esc(g.id)}" data-joined="${g.joined}">${g.joined?'leave space':'join space'}</button></article>`).join('')||empty('spaces are getting ready.','Check back soon for your first community.','◉');viewRoot.querySelectorAll<HTMLButtonElement>('[data-community]').forEach(button=>button.onclick=async()=>{
+ const joined=button.dataset.joined==='true';
+ const paint=(value:boolean)=>{button.dataset.joined=String(value);button.textContent=value?'leave space':'join space';button.classList.toggle('cc-primary',!value);};
+ try{button.disabled=true;await optimisticChange(()=>paint(!joined),()=>api('/communities/'+button.dataset.community+'/join',{method:joined?'DELETE':'POST'}),()=>paint(joined));}
+ catch(error){guardedError(error,$('#cc-global-message'));}finally{button.disabled=false;}
+ });}catch(error){guardedError(error,$('#cc-global-message'));}
 }
 async function discoverView(){
  const viewRoot=beginView(); const $=scopedViewQuery(viewRoot);

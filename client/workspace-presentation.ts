@@ -2,6 +2,16 @@ export function memberProfileHref(username?: string): string | null {
   return username ? '#member:' + encodeURIComponent(username) : null;
 }
 
+export async function optimisticChange<T>(apply: () => void, request: () => Promise<T>, rollback: () => void): Promise<T> {
+  apply();
+  try {
+    return await request();
+  } catch (error) {
+    rollback();
+    throw error;
+  }
+}
+
 export type SearchCategory = 'people' | 'communities' | 'projects' | 'posts' | 'requests' | 'events';
 
 export function notificationDestination(type: unknown, id: unknown): string {

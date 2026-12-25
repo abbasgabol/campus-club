@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination } from '../client/workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange } from '../client/workspace-presentation';
 
 test('profile links and missing usernames', () => {
   assert.equal(memberProfileHref('sara_k'), '#member:sara_k');
@@ -29,4 +29,14 @@ test('activity destinations identify the corresponding conversation or post', ()
   assert.equal(notificationDestination('request', 'abc'), '#collaborate:abc');
   assert.equal(notificationDestination('connection', 'abc'), '#connections');
   assert.equal(notificationDestination(null, null), '#notifications');
+});
+
+test('optimistic changes apply immediately and roll back on failure', async () => {
+  let value = 0;
+  const request = optimisticChange(() => { value = 1; }, async () => { throw Error('failed'); }, () => { value = 0; });
+  assert.equal(value, 1);
+  await assert.rejects(request, /failed/);
+  assert.equal(value, 0);
+  assert.equal(await optimisticChange(() => { value = 2; }, async () => 'ok', () => { value = 0; }), 'ok');
+  assert.equal(value, 2);
 });
