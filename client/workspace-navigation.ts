@@ -26,5 +26,6 @@ export const workspaceViewLabels: Record<string, string> = {
 export function workspaceViewLabel(view: string) {
   if (view.startsWith('post:')) return workspaceViewLabels.post;
   if (view.startsWith('space:')) return workspaceViewLabels.communities;
+  if (view.startsWith('follow-list:')) return 'Connections';
   return workspaceViewLabels[view] || 'Member profile';
 }

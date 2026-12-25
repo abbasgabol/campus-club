@@ -642,6 +642,13 @@ return c.json({post:{id:p!.id,kind:p!.kind,body:p!.body,linkUrl:p!.link_url,imag
     const people=await Promise.all(rows.map(async row=>({...await publicProfile(row,db),matchScore:row.match_score,matchReasons:row.match_reasons,following:following.has(row.id)})));
     return c.json({query:term,people,projects:(projects.data||[]).filter((p:Row)=>p.owner_id!==user.id||p.visibility!=='private'),posts:posts.data||[],requests:requests.data||[],events:events.data||[],communities:communities.data||[]});
   });
+  app.get('/api/members/:id/followers/:direction', async c => {
+    await member(c); const id=z.string().uuid().safeParse(c.req.param('id')), direction=z.enum(['followers','following']).safeParse(c.req.param('direction'));
+    if(!id.success||!direction.success) fail(400,'Invalid follow list.');
+    const db=c.get('db'), followers=direction.data==='followers', rows=checked(await db.from('follows').select('follower_id,followed_id').eq(followers?'followed_id':'follower_id',id.data).limit(100))||[];
+    const ids=rows.map((r:Row)=>followers?r.follower_id:r.followed_id), people=ids.length?checked(await db.from('member_profiles').select('*').in('id',ids))||[]:[];
+    return c.json({people:await Promise.all(people.map((p:Row)=>publicProfile(p,db)))});
+  });
   app.post('/api/follows', async c => {
     const {user}=await member(c), {targetId}=await body(c,z.object({targetId:z.string().uuid()})), db=c.get('db');
     if(targetId===user.id) fail(400,'You can’t follow yourself.','SELF_FOLLOW');
