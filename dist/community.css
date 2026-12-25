@@ -35,6 +35,28 @@
 .cc-memoji-picker{margin:20px 0 24px;padding:17px;border:1px solid #c6d3f0;border-radius:13px;background:#f8faff}.cc-memoji-picker legend{padding:0 6px;color:#111827;font-weight:700}.cc-memoji-picker>p{margin:0 0 13px;color:#6a7892;font-size:12px}.cc-memoji-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}.cc-memoji-choice{position:relative;display:grid;place-items:center;aspect-ratio:1;overflow:hidden;border:1px solid #d5def1;border-radius:13px;background:#eef2ff;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}.cc-memoji-choice:hover{transform:translateY(-2px);border-color:#7e9de9}.cc-memoji-choice.is-selected,.cc-memoji-choice:has(input:checked){border:2px solid #1453cf;background:#dce7ff;box-shadow:0 0 0 3px #1453cf20}.cc-memoji-choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.cc-memoji-choice img{width:88%;height:88%;object-fit:contain;pointer-events:none}.cc-memoji-choice input:focus-visible{opacity:1;outline:3px solid #ffdf4e;outline-offset:-3px;border-radius:12px}.cc-tour-workspace .cc-person-card .cc-avatar-photo{width:100%;height:100%;object-fit:cover}.cc-tour-profile .cc-avatar-photo{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 @media(max-width:1320px){.cc-tour-workspace{grid-template-columns:220px minmax(420px,1fr)}.cc-tour-rail{display:none}.cc-tour-workspace .cc-workarea{padding-inline:clamp(22px,5vw,70px)}}@media(max-width:900px){.cc-memoji-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}@media(max-width:780px){.cc-tour-workspace{display:block}.cc-tour-workspace .cc-sidebar{position:sticky;z-index:5;top:0;height:auto;min-height:0;padding:12px 16px 0;background:#dce6ff}.cc-tour-workspace .cc-desk-label{display:none}.cc-tour-workspace .cc-side-nav{justify-content:flex-start;overflow:auto;white-space:nowrap}.cc-tour-workspace .cc-side-nav a{font-size:12px;padding:10px}.cc-tour-workspace .cc-tour-create,.cc-tour-workspace .cc-sidebar-note,.cc-tour-workspace .cc-tour-member{display:none}.cc-tour-workspace .cc-workarea{padding:14px 16px 50px}.cc-tour-workspace .cc-desktop-status{font-size:10px}.cc-tour-workspace .cc-demo-note{font-size:11px}.cc-tour-composer{flex-wrap:wrap}.cc-tour-composer input{min-height:36px}.cc-tour-composer button{margin-left:auto}.cc-tour-art-card{width:70%;margin-left:5%}.cc-tour-art-orbit{right:-5%}.cc-memoji-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}@media(max-width:480px){.cc-tour-workspace .cc-page-heading h1{font-size:34px}.cc-tour-post{padding:14px}.cc-tour-art{min-height:145px}.cc-tour-art-card{padding:17px}.cc-tour-art-card strong{font-size:22px}.cc-tour-post-actions{gap:10px}.cc-memoji-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
+/* Workspace controls and narrow screens */
+.cc-mobile-nav { display: none; }
+.cc-pitch-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+.cc-pitch-form input { flex: 1 1 180px; min-width: 0; min-height: 42px; padding: 10px 12px; border: 1px solid #cbd7f3; border-radius: 10px; background: #fff; color: #111827; font: inherit; }
+.cc-account-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 16px; }
+.cc-account-heading h2 { margin: 0; font-size: 22px; }
+@media (max-width: 680px) {
+  body.cc-member-page .cc-sidebar { position: relative; padding: 12px 16px; }
+  body.cc-member-page .cc-side-nav, body.cc-member-page .cc-sidebar > .cc-app-create { display: none; }
+  .cc-mobile-nav { display: block; margin-top: 12px; }
+  .cc-mobile-nav summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; padding: 10px 12px; border: 1px solid #cbd7f3; border-radius: 10px; background: #fff; color: #344563; font-size: 13px; }
+  .cc-mobile-nav summary strong { color: #1453cf; }
+  .cc-mobile-nav nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 8px; }
+  .cc-mobile-nav nav a { padding: 9px 5px; border-radius: 8px; color: #344563; text-decoration: none; text-align: center; font-size: 13px; }
+  .cc-mobile-nav nav a.active { background: #1453cf; color: #fff; }
+  .cc-mobile-nav nav a span { display: none; }
+  body.cc-member-page .cc-app-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  body.cc-member-page .cc-app-topbar form { min-width: 0; width: 100%; }
+  body.cc-member-page .cc-app-topbar form input { min-width: 0; width: 100%; }
+  body.cc-member-page .cc-app-topbar-actions { min-width: 0; }
+}
+
 /* Signed-in Campus Club is a modern workspace; the playful window chrome stays on public pages. */
 .cc-app-page{min-height:100vh;background:#e8edff;color:#101828;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 .cc-app-page .cc-window-bar,.cc-tour-workspace .cc-window-bar{display:none!important}
