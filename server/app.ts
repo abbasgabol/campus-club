@@ -582,18 +582,25 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     return c.json({ connections, page, hasMore: allRows.length > 20 });
   });
   app.post('/api/connections', async c => {
-    await member(c);
-    const { recipientId } = await body(c, z.object({ recipientId: z.string().uuid() }));
-    const result = rpcResult(checked(await c.get('db').rpc('send_connection', { p_recipient: recipientId })));
-    return c.json({ connection: result.connection });
+    const {user}=await member(c), db=c.get('db');
+    const {recipientId}=await body(c,z.object({recipientId:z.string().uuid()}));
+    const previous=checked(await db.from('connections').select('id,status').or(`and(sender_id.eq.${user.id},recipient_id.eq.${recipientId}),and(sender_id.eq.${recipientId},recipient_id.eq.${user.id})`).maybeSingle());
+    const result=rpcResult(checked(await db.rpc('send_connection',{p_recipient:recipientId})));
+    if((!previous||!['pending','accepted'].includes(previous.status))&&result.connection?.status==='pending') {
+      await c.get('admin').from('notifications').insert({recipient_id:recipientId,actor_id:user.id,kind:'connection',entity_type:'connection',entity_id:result.connection.id,body:'Sent you a connection request.'});
+    }
+    return c.json({connection:result.connection});
   });
   app.patch('/api/connections/:id', async c => {
-    await member(c);
-    const id = z.string().uuid().safeParse(c.req.param('id'));
-    if (!id.success) fail(400, 'Invalid connection.');
-    const { action } = await body(c, z.object({ action: z.enum(['accept', 'decline', 'cancel', 'remove']) }));
-    rpcResult(checked(await c.get('db').rpc('update_connection', { p_connection_id: id.data, p_action: action })));
-    return c.json({ ok: true });
+    const {user}=await member(c);
+    const id=z.string().uuid().safeParse(c.req.param('id'));
+    if(!id.success) fail(400,'Invalid connection.');
+    const {action}=await body(c,z.object({action:z.enum(['accept','decline','cancel','remove'])}));
+    const result=rpcResult(checked(await c.get('db').rpc('update_connection',{p_connection_id:id.data,p_action:action})));
+    if(action==='accept'&&result.connection?.sender_id) {
+      await c.get('admin').from('notifications').insert({recipient_id:result.connection.sender_id,actor_id:user.id,kind:'connection',entity_type:'connection',entity_id:id.data,body:'Accepted your connection request.'});
+    }
+    return c.json({ok:true});
   });
   app.post('/api/blocks', async c => {
     await member(c);

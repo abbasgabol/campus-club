@@ -695,7 +695,7 @@ async function notificationsView(){
    const root=$('#notification-list')!;
    root.innerHTML=notifications.length?`<div class="cc-card-actions"><button class="cc-quiet-button" data-read-all>mark all as read</button></div>${notifications.map(n=>{
      const destination=notificationDestination(n.targetType,n.targetId);
-     const action=({like:'liked your post',comment:'commented on your post',message:'sent you a message',connection:'updated your connection',pitch:'updated a pitch',acceptance:'accepted a pitch'} as Record<string,string>)[String(n.kind)]||String(n.body);
+     const action=({like:'liked your post',comment:'commented on your post',message:'sent you a message',connection:String(n.body).startsWith('Accepted')?'accepted your connection request':'sent you a connection request',pitch:'updated a pitch',acceptance:'accepted a pitch'} as Record<string,string>)[String(n.kind)]||String(n.body);
      return `<article class="cc-person-card"><a class="cc-notice-link" href="${esc(destination)}" data-notice="${esc(n.id)}"><strong>${esc(n.actorName)}</strong> ${esc(action)}</a><small>${esc(friendlyTime(String(n.created_at)))}</small>${!n.read_at?`<button class="cc-quiet-button" data-read-notice="${esc(n.id)}">mark as read</button>`:''}</article>`;
    }).join('')}` : empty('you are all caught up.','New activity will appear here.');
    const mark=async(id:string)=>{await api('/notifications/'+id+'/read',{method:'POST'});await refreshActivityBadge();};
