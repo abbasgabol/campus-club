@@ -47,12 +47,13 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612250001_workspace_core.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612250002_workspace_actions.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612250003_chat_realtime.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612250004_social_follows.sql', import.meta.url),'utf8'));
   for (const [label,id] of Object.entries(ids)) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)', [id,`${label}@nust.edu.pk`,label==='unverified' ? null : new Date()]);
   }
   for (const label of ['a','b','c']) {
     assert.equal((await serviceRpc('public.confirm_signup_membership($1,$2)',[ids[label],`${label}@nust.edu.pk`])).ok,true);
-    await asUser(ids[label], tx => tx.query('insert into public.profiles(id,name,skills,interests) values($1,$2,$3,$4)', [ids[label],`Member ${label}`,['TypeScript'],['Open source']]));
+    await asUser(ids[label], tx => tx.query('insert into public.profiles(id,name,username,skills,interests) values($1,$2,$3,$4,$5)', [ids[label],`Member ${label}`,`member_${label}`,['TypeScript'],['Open source']]));
   }
 });
 after(async () => { await db.close(); });
@@ -205,6 +206,24 @@ test('directory search respects membership and excludes the viewer', async () =>
   const first = await memberRpc(ids.a,'public.discover_people($1,$2,$3)',['','',1]);
   assert.ok(Array.isArray(first.people));
   assert.ok(first.people.every((person: {id:string}) => person.id !== ids.a));
+  const byUsername = await memberRpc(ids.a,'public.discover_people($1,$2,$3)',['member_c','',1]);
+  const usernamePeople=byUsername.people as {id:string;match_reasons:string[]}[];
+  assert.ok(usernamePeople.some(person => person.id === ids.c));
+  const c=usernamePeople.find(person => person.id === ids.c)!;
+  assert.ok(c.match_reasons.includes('You share a university'));
+});
+
+test('members can follow visible peers, and only the follower can unfollow', async () => {
+  await asUser(ids.a, tx => tx.query('insert into public.follows(follower_id,followed_id) values($1,$2)',[ids.a,ids.c]));
+  assert.equal((await asUser(ids.a,tx=>tx.query('select followed_id from public.follows where follower_id=$1',[ids.a]))).rows.length,1);
+  assert.equal((await asUser(ids.c,tx=>tx.query('select follower_id from public.follows where followed_id=$1',[ids.c]))).rows.length,1);
+  assert.equal((await asUser(ids.b,tx=>tx.query('select follower_id from public.follows'))).rows.length,0);
+  await asUser(ids.c,tx=>tx.query('delete from public.follows where follower_id=$1 and followed_id=$2',[ids.a,ids.c]));
+  assert.equal(await service(async tx=>(await tx.query('select follower_id from public.follows where follower_id=$1 and followed_id=$2',[ids.a,ids.c])).rows.length),1);
+  await asUser(ids.a,tx=>tx.query('delete from public.follows where follower_id=$1 and followed_id=$2',[ids.a,ids.c]));
+  assert.equal(await service(async tx=>(await tx.query('select follower_id from public.follows where follower_id=$1 and followed_id=$2',[ids.a,ids.c])).rows.length),0);
+  await assert.rejects(asUser(ids.a,tx=>tx.query('insert into public.follows(follower_id,followed_id) values($1,$1)',[ids.a])),/follows_no_self|row-level security/);
+  await assert.rejects(asUser(ids.unverified,tx=>tx.query('insert into public.follows(follower_id,followed_id) values($1,$2)',[ids.unverified,ids.b])),/row-level security/);
 });
 
 test('workspace posts stay within verified members and authors own edits', async () => {

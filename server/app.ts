@@ -316,13 +316,13 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   });
   app.get('/api/feed', async c => {
     const { user } = await member(c), db = c.get('db');
-    const parsed = z.object({ tab: z.enum(['latest','connections']).default('latest'), page: z.coerce.number().int().min(1).max(500).default(1) }).safeParse(c.req.query());
+    const parsed = z.object({ tab: z.enum(['latest','following']).default('latest'), page: z.coerce.number().int().min(1).max(500).default(1) }).safeParse(c.req.query());
     if (!parsed.success) fail(400,'Check the feed filters.');
     const filters=parsed.data!;
     let query = db.from('posts').select('id,author_id,kind,body,link_url,image_path,image_alt,poll_options,created_at,updated_at').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).range((filters.page-1)*20,filters.page*20);
-    if (filters.tab==='connections') {
-      const rows=checked(await db.from('connections').select('sender_id,recipient_id').eq('status','accepted').or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`))||[];
-      const ids=[...new Set(rows.map((r:Row)=>r.sender_id===user.id?r.recipient_id:r.sender_id))];
+    if (filters.tab==='following') {
+      const rows=checked(await db.from('follows').select('followed_id').eq('follower_id',user.id))||[];
+      const ids=[...new Set(rows.map((r:Row)=>r.followed_id))];
       if(!ids.length) return c.json({posts:[],page:filters.page,hasMore:false});
       query=query.in('author_id',ids);
     }
@@ -471,25 +471,47 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   app.post('/api/events/:id/submit', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid event.'); const event=checked(await c.get('db').from('events').select('id,organizer_id').eq('id',id.data).maybeSingle()); if(!event) fail(404,'Event not found.'); const org=checked(await c.get('db').from('organizers').select('status,owner_id').eq('id',event!.organizer_id).maybeSingle()); if(org?.owner_id!==user.id||org.status!=='approved') fail(403,'An approved organizer account is required.'); checked(await c.get('db').from('events').update({status:'published'}).eq('id',id.data)); return c.json({ok:true}); });
   app.post('/api/events/:id/invoices', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid event.'); const {amountCents}=await body(c,z.object({amountCents:z.number().int().min(100).max(10000000)})); const invoice=checked(await c.get('db').from('invoices').insert({event_id:id.data,amount_cents:amountCents,created_by:user.id}).select('id,status,amount_cents,currency').single()); return c.json({invoice},201); });
   app.get('/api/people', async c => {
-    await member(c); const db = c.get('db');
+    const {user} = await member(c); const db = c.get('db');
     const params = z.object({ q: z.string().max(80).default(''), role: z.enum(['', 'all', 'developer', 'designer', 'marketer', 'entrepreneur', 'exploring']).default(''), page: z.coerce.number().int().min(1).max(10000).default(1) }).safeParse(c.req.query());
     if (!params.success) fail(400, 'Check your search filters.');
     const { q, role, page } = params.data!;
     const matches = checked(await db.rpc('discover_people', { p_q: q, p_role: role, p_page: page }));
-    const people = await Promise.all((matches.people as Row[]).map(async row => ({ ...await publicProfile(row, db), matchScore: row.match_score, matchReasons: row.match_reasons.length ? row.match_reasons.slice(0, 3) : ['A new perspective to explore'], connection: row.connection })));
+    const rows=matches.people as Row[], ids=rows.map(row=>row.id);
+    const followed=ids.length?checked(await db.from('follows').select('followed_id').eq('follower_id',user.id).in('followed_id',ids))||[]:[];
+    const following=new Set(followed.map((row:Row)=>row.followed_id));
+    const people = await Promise.all(rows.map(async row => ({ ...await publicProfile(row, db), matchScore: row.match_score, matchReasons: row.match_reasons.length ? row.match_reasons.slice(0, 3) : ['A new perspective to explore'], connection: row.connection, following: following.has(row.id) })));
     return c.json({ people, page, hasMore: matches.hasMore });
   });
   app.get('/api/search', async c => {
     const {user}=await member(c), parsed=z.string().trim().min(2).max(80).safeParse(c.req.query('q')); if(!parsed.success) fail(400,'Enter at least two characters to search.'); const term=parsed.data!.replace(/[(),]/g,' ').trim(); if(term.length<2) fail(400,'Enter at least two searchable characters.'); const db=c.get('db'), pattern=`%${term.replace(/[%_\\]/g,'\\$&')}%`;
-    const [people,projects,posts,requests,events,communities]=await Promise.all([
-      db.from('member_profiles').select('id,name,username,headline,institution_name').or(`name.ilike.${pattern},headline.ilike.${pattern},institution_name.ilike.${pattern}`).limit(8),
+    const [matches,projects,posts,requests,events,communities]=await Promise.all([
+      db.rpc('discover_people',{p_q:term.replace(/^@/,''),p_role:'',p_page:1}),
       db.from('projects').select('id,owner_id,title,tagline,visibility').or(`title.ilike.${pattern},tagline.ilike.${pattern}`).limit(8),
       db.from('posts').select('id,author_id,body,kind').is('deleted_at',null).ilike('body',pattern).limit(8),
       db.from('collaboration_requests').select('id,title,kind,owner_id').eq('status','open').or(`title.ilike.${pattern},idea.ilike.${pattern}`).limit(8),
       db.from('events').select('id,title,event_type,starts_at').eq('status','published').or(`title.ilike.${pattern},description.ilike.${pattern}`).limit(8),
       db.from('communities').select('id,name,slug,description').or(`name.ilike.${pattern},description.ilike.${pattern},domain_tag.ilike.${pattern}`).limit(8)
-    ]); if([people,projects,posts,requests,events,communities].some(result=>result.error)) fail(503,'Search could not load. Try again.');
-    return c.json({query:term,people:people.data||[],projects:(projects.data||[]).filter((p:Row)=>p.owner_id!==user.id||p.visibility!=='private'),posts:posts.data||[],requests:requests.data||[],events:events.data||[],communities:communities.data||[]});
+    ]); if([matches,projects,posts,requests,events,communities].some(result=>result.error)) fail(503,'Search could not load. Try again.');
+    const rows=(matches.data?.people||[]) as Row[], ids=rows.map(row=>row.id);
+    const followed=ids.length?checked(await db.from('follows').select('followed_id').eq('follower_id',user.id).in('followed_id',ids))||[]:[];
+    const following=new Set(followed.map((row:Row)=>row.followed_id));
+    const people=await Promise.all(rows.map(async row=>({...await publicProfile(row,db),matchScore:row.match_score,matchReasons:row.match_reasons,following:following.has(row.id)})));
+    return c.json({query:term,people,projects:(projects.data||[]).filter((p:Row)=>p.owner_id!==user.id||p.visibility!=='private'),posts:posts.data||[],requests:requests.data||[],events:events.data||[],communities:communities.data||[]});
+  });
+  app.post('/api/follows', async c => {
+    const {user}=await member(c), {targetId}=await body(c,z.object({targetId:z.string().uuid()})), db=c.get('db');
+    if(targetId===user.id) fail(400,'You can’t follow yourself.','SELF_FOLLOW');
+    const target=checked(await db.from('member_profiles').select('id').eq('id',targetId).maybeSingle());
+    if(!target) fail(404,'That profile is not available to follow.','NOT_FOUND');
+    checked(await db.from('follows').upsert({follower_id:user.id,followed_id:targetId},{onConflict:'follower_id,followed_id',ignoreDuplicates:true}));
+    return c.json({following:true});
+  });
+  app.delete('/api/follows/:targetId', async c => {
+    const {user}=await member(c), targetId=z.string().uuid().safeParse(c.req.param('targetId'));
+    if(!targetId.success) fail(400,'Choose a valid member.','INVALID_INPUT');
+    if(targetId.data===user.id) fail(400,'You can’t follow yourself.','SELF_FOLLOW');
+    checked(await c.get('db').from('follows').delete().eq('follower_id',user.id).eq('followed_id',targetId.data));
+    return c.json({following:false});
   });
   app.get('/api/connections', async c => {
     const { user } = await member(c), db = c.get('db');

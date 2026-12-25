@@ -9,7 +9,7 @@ A retro community for students and early professionals in Pakistan. The original
 - **PostgreSQL:** profiles, private memberships, requests, blocking, and durable rate limits. Row-level security also protects direct Supabase API access. Only privileged server functions can grant membership.
 - **Supabase Storage:** private profile images with verified-member authorization and short-lived signed URLs.
 - **Connections:** one record per canonical member pair, explicit recipient acceptance, decline/cancel/remove, rate limits, cooldowns, and blocking in both directions.
-- **Discovery:** full-network SQL search and pagination, ranked by shared interests, complementary skills, availability, and cross-campus connections. Private emails are never included.
+- **Member search and follows:** search by name, `@username`, skill, or interest; follow members directly from results; get in-feed suggestions ranked by shared university, interests, and complementary skills. Private emails are never included.
 
 Account services remain unavailable until Supabase, the email sender, migrations, and environment variables are configured. No production accounts or database have been created by this source change. The signed-in workspace now has member feeds, profiles and portfolios, collaboration requests and private pitches, communities, events, connections, direct conversations, notifications, account settings, and admin/organizer API workflows. See [PROGRESS.md](PROGRESS.md) for what is implemented and what still needs provider setup or more UI work.
 
