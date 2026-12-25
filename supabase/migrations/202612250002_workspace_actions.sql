@@ -6,7 +6,7 @@ create or replace function private.can_view_profile(p_target uuid) returns boole
  select auth.uid()=p_target or (private.is_verified(auth.uid()) and private.is_verified(p_target) and not private.is_blocked(auth.uid(),p_target) and exists(
   select 1 from public.profiles p left join public.user_settings s on s.user_id=p.id where p.id=p_target and (
    exists(select 1 from public.connections c where c.user_low=least(auth.uid(),p_target) and c.user_high=greatest(auth.uid(),p_target) and c.status='pending') or
-   (p.discoverable and coalesce(s.profile_visibility,p.visibility,'members')='members') or (coalesce(s.profile_visibility,p.visibility,'members') in ('members','connections') and exists(select 1 from public.connections c where c.user_low=least(auth.uid(),p_target) and c.user_high=greatest(auth.uid(),p_target) and c.status='accepted'))
+   (p.discoverable and coalesce(s.profile_visibility,p.visibility,'members') in ('members','public')) or (coalesce(s.profile_visibility,p.visibility,'members') in ('members','connections') and exists(select 1 from public.connections c where c.user_low=least(auth.uid(),p_target) and c.user_high=greatest(auth.uid(),p_target) and c.status='accepted'))
  )));
 $$;
 
