@@ -103,3 +103,17 @@
 .cc-interest-chips span { background: #fff; border-color: #cbd7f3; color: #526783; }
 .cc-interest-chips input:checked + span { background: #e8edff; color: #1453cf; border-color: #8eaff7; box-shadow: inset 0 1px #fff; }
 .cc-interest-chips input:focus-visible + span { outline-color: #1453cf; }
+
+/* The signed-in workspace owns the full viewport. */
+body.cc-member-page #app > .menubar,
+body.cc-member-page #app > .footer,
+body.cc-pending-page #app > .menubar,
+body.cc-pending-page #app > .footer { display: none; }
+body.cc-member-page,
+body.cc-member-page #app,
+body.cc-member-page #community-root { margin: 0; width: 100%; max-width: none; min-height: 100vh; }
+body.cc-member-page .cc-member-workspace { width: 100%; min-height: 100vh; }
+body.cc-member-page .cc-connection-tabs { border-color: #cbd7f3; }
+body.cc-member-page .cc-connection-tabs button { color: #526783; }
+body.cc-member-page .cc-connection-tabs button.active,
+body.cc-member-page .cc-connection-tabs button[aria-selected="true"] { color: #1453cf; background: #e8edff; border-color: #b9cafa; }
