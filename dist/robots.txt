@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Sitemap: https://campus-club-seven.vercel.app/sitemap.xml

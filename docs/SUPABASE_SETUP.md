@@ -8,7 +8,7 @@ Supabase provides authentication, password hashing, PostgreSQL, and private avat
 
 Create a project in the [Supabase dashboard](https://supabase.com/dashboard). Keep its project URL, publishable key, and server-only `service_role` key for step 5.
 
-In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Start with `202611190001_community.sql`, then apply the storage and discovery migrations, followed by `202612240001_allow_all_edu_pk_emails.sql` and `202612240002_accept_all_edu_domains.sql`. The migrations create memberships, profiles, connection requests, blocking rules, rate limits, verification challenges, and private avatar storage policies. Keep the `private` schema out of the project's exposed Data API schemas.
+In **SQL Editor**, run every file in `supabase/migrations/` in filename order, once per new project. Run all seven files in order: the community, storage, and discovery migrations; both `.edu` policy migrations; then `202612250001_workspace_core.sql` and `202612250002_workspace_actions.sql`. The last two add the logged-in workspace tables, RLS policies, and atomic pitch/conversation RPCs. Keep the `private` schema out of the project's exposed Data API schemas.
 
 If you already use the [Supabase CLI migration workflow](https://supabase.com/docs/guides/deployment/database-migrations), run `supabase link --project-ref YOUR_PROJECT_REF` and `supabase db push` from this repository instead. Choose either the dashboard or CLI workflow for the initial migration; do not apply the same SQL twice.
 
@@ -76,7 +76,9 @@ https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
 
 Copy the exact callback shown in **Supabase → Authentication → Providers → Google**. Save the Google client ID and secret in that provider's settings and enable Google. The Google credentials belong in Supabase, not in the Campus Club browser bundle or application `.env` file. Supabase then redirects back to the application's `/api/auth/callback` using the allowlist from step 2. [Supabase Google sign-in setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
 
-Set `GOOGLE_AUTH_ENABLED=true` in Campus Club once the provider is configured. A personal Google email can sign in, but community access still requires the separate OTP sent to a university email ending in `.edu` or an `.edu` country domain.
+Set `GOOGLE_AUTH_ENABLED=true` in Campus Club once the provider is configured. A personal Google email can sign in, but community access still requires the separate OTP sent to an email ending in `.edu` or an `.edu` country domain.
+
+GitHub login and repository import are optional. To enable GitHub login, configure the GitHub provider under **Authentication → Providers → GitHub** with a GitHub OAuth app. Its callback URL is the Supabase callback shown on that provider page. Set `GITHUB_AUTH_ENABLED=true` after configuration. Repository import only reads public repository metadata; private repositories and GitHub API credentials are not supported by this version.
 
 ## 5. Add the application environment variables
 
@@ -92,6 +94,7 @@ Copy `.env.example` to `.env.local` for local development. In **Vercel → campu
 | `BREVO_API_KEY` | The Brevo API key (not the SMTP key) |
 | `EMAIL_FROM` | `Campus Club <hello@YOUR_VERIFIED_DOMAIN>` |
 | `GOOGLE_AUTH_ENABLED` | `true` after configuring Google; otherwise `false` |
+| `GITHUB_AUTH_ENABLED` | `true` after configuring GitHub; otherwise `false` |
 
 Generate `OTP_SECRET` locally with:
 
@@ -128,4 +131,12 @@ Open `/api/config` on your deployment. `ready: true` means the required server s
 5. Upload a PNG, JPEG, or WebP avatar below 2 MB. Check it appears for permitted members, while the bucket and unauthenticated object URLs remain private.
 6. Request a password reset, use its email link, change the password, and confirm the previous password no longer works. Log out and confirm member API access stops.
 
-The repository's automated tests exercise database permissions and application behavior locally. Live email delivery, Google consent, and your hosted Supabase configuration still need this check after you add the keys.
+The repository's automated tests exercise database permissions and application behavior locally. Live email delivery, Google/GitHub OAuth, and your hosted Supabase configuration still need this check after you add the keys.
+
+## Admin, organizers, and billing boundaries
+
+Admin routes require `app_metadata.role = "admin"` set through the Supabase Admin API or dashboard server-side tooling. Never let a browser user edit `app_metadata` or put the service-role key in the client. Organizer requests stay pending until an admin approves them. Payments are represented by invoices which an admin marks paid; no payment processor is wired up.
+
+## Backups
+
+Before changing production data, take a backup and verify you can restore it to a separate staging project. Supabase dashboard-managed daily backups are available on paid plans; Free projects should regularly make off-site logical exports using the Supabase CLI. Use the current [Supabase backup guide](https://supabase.com/docs/guides/platform/backups) and [CLI backup/restore instructions](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore). Storage file contents are separate from the database backup; keep a separate copy of uploaded objects. Do not assume the SQL migration files are backups of user data.

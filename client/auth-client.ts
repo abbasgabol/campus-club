@@ -11,8 +11,8 @@ export const authClient = {
   signUp: { email: (body: { name: string; email: string; password: string; callbackURL?: string }) => request('sign-up/email', body) },
   signIn: {
     email: (body: { email: string; password: string; callbackURL?: string }) => request('sign-in/email', body),
-    social: async (_body: { provider: string; callbackURL?: string; errorCallbackURL?: string }) => {
-      const result = await request('sign-in/google', {});
+    social: async (body: { provider: string; callbackURL?: string; errorCallbackURL?: string }) => {
+      const result = await request('sign-in/social', { provider: body.provider });
       if (result.data?.url) location.assign(result.data.url);
       return result;
     },

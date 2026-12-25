@@ -11,7 +11,7 @@ A retro community for students and early professionals in Pakistan. The original
 - **Connections:** one record per canonical member pair, explicit recipient acceptance, decline/cancel/remove, rate limits, cooldowns, and blocking in both directions.
 - **Discovery:** full-network SQL search and pagination, ranked by shared interests, complementary skills, availability, and cross-campus connections. Private emails are never included.
 
-Account services remain unavailable until Supabase, the email sender, migrations, and environment variables are configured. No production accounts or database have been created by this source change. Project boards, events, chat, and mentorship on the marketing page remain illustrative features.
+Account services remain unavailable until Supabase, the email sender, migrations, and environment variables are configured. No production accounts or database have been created by this source change. The signed-in workspace now has member feeds, profiles and portfolios, collaboration requests and private pitches, communities, events, connections, direct conversations, notifications, account settings, and admin/organizer API workflows. See [PROGRESS.md](PROGRESS.md) for what is implemented and what still needs provider setup or more UI work.
 
 ## Change the name or videos
 Edit `dist/site-config.js`. The platform name is used across all pages. Set the four video paths to MP4 URLs or paths such as `/videos/hero.mp4`; put your files in `dist/videos/`.
@@ -37,7 +37,7 @@ pnpm test
 pnpm build
 ```
 
-Tests execute PostgreSQL SQL through PGlite for permissions, verification, connection transitions, and discovery. Live Supabase Auth, Google, SMTP, and hosted Storage still require acceptance tests with your project settings.
+Tests execute PostgreSQL SQL through PGlite for permissions, verification, connection transitions, discovery, posts, and private pitches. Live Supabase Auth, Google, GitHub, SMTP, and hosted Storage still require acceptance tests with your project settings.
 
 ## Deploy on Vercel
 
@@ -48,7 +48,7 @@ Run migrations in `supabase/migrations/` in filename order before enabling accou
 ## Source map
 
 - `dist/club.js`, `dist/club.css`: public site and retro design.
-- `client/community.ts`, `dist/community.css`: accounts, verification, profiles, discovery, connections.
+- `client/community.ts`, `dist/community.css`: accounts, verification, member workspace, profiles, discovery, connections, feed, projects, collaborations, communities, events, messages, notifications, and settings.
 - `client/auth-client.ts`: browser-to-server auth calls; no tokens in local storage.
 - `server/`: validation, sessions, OTP delivery, and API routing.
 - `supabase/migrations/`: database constraints, RLS, safe RPCs, private storage.

@@ -1,27 +1,37 @@
-# Build progress
+# Campus Club build progress
 
-Branch: `feat/full-platform-spec` (branched from `cc55618`). Production will not be deployed or changed from this branch.
+Branch: `feat/full-platform-spec`, created from `cc55618`. Work is local and isolated. No production deployment, merge, push, or production database changes were made.
 
-## Baseline
+## Done in this branch
 
-- Existing stack: TypeScript, Hono serverless routes, Supabase Auth/Postgres/Storage, vanilla TypeScript client, Vercel.
-- Authentication is real Supabase Auth, not a mock. Signup email confirmation, Google OAuth, server sessions, password reset and profile verification routes exist. A recent fix aligns signup with Supabase confirmation links.
-- Existing functionality includes profiles, skill tags, discovery, connection requests, blocking, a basic verified community shell, profile editing, and project/team data migrations. The requested platform is only partially built.
+- Saved the provided requirements in [`SPEC.md`](SPEC.md) and preserved the existing landing/auth visual design.
+- Added the workspace database migration and action RPC migration: extended member profiles; posts, comments, likes, bookmarks, polls/reposts; projects, project invitations, experience; collaboration requests, private pitches, teams and tasks; communities; organizers, events, saves, metrics and invoices; conversations/messages; notifications/settings/reports/legal acceptances; mentorship, endorsements/recommendations/reviews; push subscriptions and invite links.
+- Added RLS policies for ownership, member verification, private pitches and messages, organizer approval, report visibility, moderator/admin access, and public-profile visibility. Added transactional pitch decision and safe direct-conversation RPCs.
+- Added API workflows for member feed/posts, project and experience records, public GitHub repository metadata import, collaboration and private pitches, communities, organizer/event lifecycle, invoices/admin review, conversations/messages, notifications, settings, reports, exports, account changes/deletion, blocked members, OAuth identity inspection, mentorship, and admin actions.
+- Added client screens for feed (including poll voting and reposts), project entries (including public GitHub repo import), experience/education, collaboration/pitches, communities, events, people/connections, messages, notifications, profile setup, settings, legal acceptance, account controls, blocking, and a role-gated admin queue for reports and organizer approvals.
+- Added social preview metadata, sitemap/robots, install manifest, minimal offline shell, and a service worker that never caches `/api/` responses. Added a static 404 page.
+- Updated the Supabase setup guide and README with the new migration order, GitHub OAuth switch, admin boundaries, and feature limits.
+- Existing email/password, email verification, Google OAuth, sessions, password recovery, `.edu` verification, avatar storage, and connection request flows remain on the project's Supabase stack.
 
-## Work log
+## Verified locally
 
-- Saved the supplied requirements as `SPEC.md`.
-- Created this branch to keep all work isolated from production as the spec requests.
-- Added the workspace foundation migration: extended profiles, posts/reactions/comments, projects/collaborators/experience, collaboration requests and private pitches, team spaces/tasks, communities, events/organizers/invoices/metrics, private conversations/messages, notifications, settings, reports, legal acceptance, and admin audit tables. Added RLS ownership/membership policies and starter communities.
-- Added the migration to the PGlite database suite and fixed stale expectations in the existing suite. `pnpm test`: 24/24 passing.
+- `pnpm test`: **26 passed, 0 failed** (PGlite exercises database permissions, membership verification, connections, blocking, search, posts, and private pitches).
+- `pnpm typecheck`: passed after fixing an admin-route type narrowing issue.
+- `pnpm build`: passed; generated browser code contains no server secrets.
+- The migration suite was loaded in tests, including the new core/action migrations.
 
-## Remaining
+## Still incomplete or requires external configuration
 
-- Audit current schema, API, client, and tests against the full spec.
-- Add safe API routes and usable mobile views for the new workspace tables, then finish account/legal/settings and remaining discovery features.
-- Run typecheck, build, and automated tests; report any external setup requirements.
+- Full signed-in public-profile/project pages and UI for project collaborator invitations, pitch shortlist/accept/decline management, team task/chat, mentorship, endorsements/recommendations/reviews, organizer dashboard and event creation, invoice-feature workflow, user suspension/content removal in the admin UI, and cross-resource search need more front-end work. Some corresponding database tables and/or APIs exist; these are not yet a finished end-to-end flow.
+- Image upload/compression/alt-text for posts, message attachments/typing/mute/unread counts, browser push delivery, invite-link management, appeals UI, abusive-content/spam queue automation, and privacy-respecting analytics are not fully implemented. Push needs VAPID keys and delivery code. Realtime needs a Supabase Realtime channel plus authenticated authorization.
+- Admin API actions require a trusted operator to set Supabase `app_metadata.role = "admin"`. This branch does not create an admin account or configure a hosted database.
+- Supabase, Brevo, Google, and optional GitHub provider values must be configured by the project owner. The app does not include keys. Custom domain/email sending reputation and production SMTP/OAuth verification remain external setup.
+- Terms, privacy, and community text are explicitly drafts and need legal review before launch. Invoices are admin-marked records; no payment gateway is included.
+- Live hosted acceptance tests, browser/device testing, accessibility audit, and database backup restore exercise remain to do after credentials and a staging project are available.
 
-## External setup needed
+## Run and configure
 
-- Real email service credentials, Google OAuth and GitHub OAuth credentials are environment-managed.
-- Payments and browser push remain unconfigured until providers/keys exist; payment is intentionally invoice/admin status only per the spec.
+1. Use Node 24 and pnpm 11; copy `.env.example` to `.env.local` and add server-only values.
+2. Apply each SQL file in `supabase/migrations/` exactly once, in filename order, to a new Supabase project. See [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
+3. Run `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then `pnpm dev`.
+4. Do live auth, email, storage, permission, and backup/restore checks in a staging Supabase project before any production rollout.
