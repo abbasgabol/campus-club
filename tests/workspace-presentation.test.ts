@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { friendlyTime, memberProfileHref } from '../client/workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails } from '../client/workspace-presentation';
 
 test('profile links and missing usernames', () => {
   assert.equal(memberProfileHref('sara_k'), '#member:sara_k');
@@ -13,4 +13,12 @@ test('friendly times handle recent, older and invalid timestamps', () => {
   assert.equal(friendlyTime('2026-01-08T10:00:00Z', now), '2 hr ago');
   assert.equal(friendlyTime('2026-01-06T12:00:00Z', now), '2 d ago');
   assert.equal(friendlyTime('invalid', now), 'time unavailable');
+});
+
+test('search results expose details and the relevant destination', () => {
+  assert.deepEqual(searchResultDetails('posts', { body: 'A useful update' }), {
+    title: 'Community post', description: 'A useful update', destination: '#home',
+  });
+  assert.equal(searchResultDetails('communities', { name: 'Design' }).destination, '#communities');
+  assert.equal(searchResultDetails('requests', { title: 'Build a tool', idea: 'A prototype' }).description, 'A prototype');
 });

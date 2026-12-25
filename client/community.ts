@@ -2,7 +2,7 @@ import { authClient as auth } from './auth-client';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { renderProductTour } from './product-tour';
 import { workspaceNavigation, workspaceViewLabel } from './workspace-navigation';
-import { friendlyTime, memberProfileHref } from './workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, type SearchCategory } from './workspace-presentation';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -608,7 +608,17 @@ async function searchView(){
    const items=results[category];
    if(!items.length){root.innerHTML=`<p class="cc-search-empty">No ${label.toLowerCase()} found for <strong>${esc(query)}</strong>. Try another search or choose a different filter.</p>`;return;}
    if(category==='people'){root.innerHTML=`<div class="cc-search-member-results">${results.people.map(person=>followSuggestionCard(person)).join('')}</div>`;bindFollowButtons(root);return;}
-   root.innerHTML=`<div class="cc-search-list">${(items as Record<string,unknown>[]).map(item=>`<article class="cc-search-item"><h3>${esc(item.title||item.name||item.body||'Result')}</h3>${item.description||item.tagline||item.idea?`<p>${esc(item.description||item.tagline||item.idea)}</p>`:''}</article>`).join('')}</div>`;
+   root.innerHTML=`<div class="cc-search-list">${(items as Record<string,unknown>[]).map((item,index)=>{const detail=searchResultDetails(category,item);return `<article class="cc-search-item"><button class="cc-search-result-link" type="button" data-result-index="${index}">${esc(detail.title)}</button>${detail.description? `<p>${esc(detail.description)}</p>`:''}</article>`;}).join('')}</div>`;
+   root.querySelectorAll<HTMLButtonElement>('[data-result-index]').forEach(button=>button.onclick=()=>{
+     const detail=searchResultDetails(category,(items as Record<string,unknown>[])[Number(button.dataset.resultIndex)]);
+     const dialog=document.createElement('dialog');
+     dialog.className='cc-result-dialog';
+     dialog.innerHTML=`<h2>${esc(detail.title)}</h2><p>${esc(detail.description||'No additional details yet.')}</p><div class="cc-card-actions"><a class="cc-button cc-primary" href="${detail.destination}">open ${esc(label)}</a><button type="button" class="cc-quiet-button">close</button></div>`;
+     dialog.querySelector('button')!.onclick=()=>dialog.close();
+     dialog.querySelector('a')!.addEventListener('click',()=>dialog.close());
+     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+     viewRoot.append(dialog);dialog.showModal();
+   });
  };
  filters.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.onclick=()=>{category=button.dataset.searchCategory as Category;globalSearchCategory=category;render();});
  const searchInput=$<HTMLInputElement>('#cc-workspace-search input')!; if(initial)searchInput.value=initial;

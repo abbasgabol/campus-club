@@ -507,10 +507,10 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const {user}=await member(c), parsed=z.string().trim().min(2).max(80).safeParse(c.req.query('q')); if(!parsed.success) fail(400,'Enter at least two characters to search.'); const term=parsed.data!.replace(/[(),]/g,' ').trim(); if(term.length<2) fail(400,'Enter at least two searchable characters.'); const db=c.get('db'), pattern=`%${term.replace(/[%_\\]/g,'\\$&')}%`;
     const [matches,projects,posts,requests,events,communities]=await Promise.all([
       db.rpc('discover_people',{p_q:term.replace(/^@/,''),p_role:'',p_page:1}),
-      db.from('projects').select('id,owner_id,title,tagline,visibility').or(`title.ilike.${pattern},tagline.ilike.${pattern}`).limit(8),
+      db.from('projects').select('id,owner_id,title,tagline,description,visibility').or(`title.ilike.${pattern},tagline.ilike.${pattern}`).limit(8),
       db.from('posts').select('id,author_id,body,kind').is('deleted_at',null).ilike('body',pattern).limit(8),
-      db.from('collaboration_requests').select('id,title,kind,owner_id').eq('status','open').or(`title.ilike.${pattern},idea.ilike.${pattern}`).limit(8),
-      db.from('events').select('id,title,event_type,starts_at').eq('status','published').or(`title.ilike.${pattern},description.ilike.${pattern}`).limit(8),
+      db.from('collaboration_requests').select('id,title,kind,owner_id,idea').eq('status','open').or(`title.ilike.${pattern},idea.ilike.${pattern}`).limit(8),
+      db.from('events').select('id,title,event_type,starts_at,description').eq('status','published').or(`title.ilike.${pattern},description.ilike.${pattern}`).limit(8),
       db.from('communities').select('id,name,slug,description').or(`name.ilike.${pattern},description.ilike.${pattern},domain_tag.ilike.${pattern}`).limit(8)
     ]); if([matches,projects,posts,requests,events,communities].some(result=>result.error)) fail(503,'Search could not load. Try again.');
     const rows=(matches.data?.people||[]) as Row[], ids=rows.map(row=>row.id);

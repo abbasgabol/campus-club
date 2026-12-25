@@ -1905,3 +1905,29 @@ body.cc-member-page .cc-message.is-error {
 .cc-comment {
   margin-block: 1rem;
 }
+.cc-search-result-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--cc-blue, #1453cf);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.cc-search-result-link:hover {
+  text-decoration: underline;
+}
+.cc-result-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: 80vh;
+  overflow: auto;
+  border: 1px solid var(--cc-border, #c5d3ef);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  color: var(--cc-ink, #141d2b);
+  background: var(--cc-surface, #fff);
+}
+.cc-result-dialog::backdrop {
+  background: rgb(20 29 43 / 45%);
+}
