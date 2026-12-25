@@ -1802,21 +1802,24 @@ body.cc-member-page .cc-message.is-error {
 
   body.cc-member-page .cc-mobile-nav nav {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
     gap: var(--ws-space-1);
     padding-top: var(--ws-space-2);
   }
 
   body.cc-member-page .cc-mobile-nav nav a {
-    justify-content: center;
-    min-height: 38px;
-    padding: var(--ws-space-1);
-    font-size: var(--ws-text-xs);
-    text-align: center;
+    justify-content: flex-start;
+    min-width: 0;
+    min-height: 44px;
+    padding: var(--ws-space-2);
+    gap: var(--ws-space-2);
+    overflow-wrap: anywhere;
   }
 
   body.cc-member-page .cc-mobile-nav nav a > span {
-    display: none;
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: 16px;
   }
 
   body.cc-member-page .cc-sidebar-bottom {
@@ -1841,8 +1844,19 @@ body.cc-member-page .cc-message.is-error {
 
   body.cc-member-page .cc-app-topbar form {
     width: 100%;
+    min-width: 0;
     gap: var(--ws-space-1);
     padding-left: var(--ws-space-2);
+  }
+
+  body.cc-member-page .cc-app-topbar form input {
+    width: 0;
+    min-width: 0;
+  }
+
+  body.cc-member-page .cc-app-topbar form button,
+  body.cc-member-page .cc-app-topbar-actions {
+    flex: 0 0 auto;
   }
 
   body.cc-member-page .cc-app-topbar form button,
