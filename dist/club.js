@@ -50,7 +50,7 @@ frames.forEach(f=>{const src=cfg.videos[f.dataset.media];if(src)setVideo(f.datas
 {
  const hero=document.querySelector('.hero'),assets=[...document.querySelectorAll('.hero-assets .hero-asset')],toggle=document.querySelector('[data-layout-toggle]'),reset=document.querySelector('[data-layout-reset]'),hint=document.querySelector('[data-layout-hint]');
  if(hero&&assets.length&&toggle&&reset&&hint){
-  const bucket=()=>innerWidth<=780?'phone':innerWidth<=1280?'tablet':'desktop',key=()=>`campus-club-hero-layout-${bucket()}`;
+  const bucket=()=>innerWidth<=780?'phone':innerWidth<=1280?'tablet':'desktop',key=()=>`campus-club-hero-layout-v2-${bucket()}`;
   const read=()=>{try{return JSON.parse(localStorage.getItem(key())||'{}')}catch{return {}}};
   const apply=()=>{const saved=read();assets.forEach(el=>{const p=saved[el.classList[1]];if(p){el.style.left=`${p.x*100}%`;el.style.top=`${p.y*100}%`;el.style.right='auto';el.style.transform=el.classList.contains('asset-phone')?'rotate(8deg)':'none'}else{el.style.removeProperty('left');el.style.removeProperty('top');el.style.removeProperty('right');el.style.removeProperty('transform')}})};
   let arranging=false;
