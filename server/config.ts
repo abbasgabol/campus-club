@@ -11,6 +11,7 @@ const envSchema = z.object({
     const match = value.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
     return z.string().email().safeParse(match ? match[2] : value).success;
   }, 'Use a valid sender email address, optionally formatted as Campus Club <email@domain.com>.'),
+  PASSWORD_RESET_TEST_EMAIL: z.string().trim().email().optional(),
   GOOGLE_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
   GITHUB_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
 });

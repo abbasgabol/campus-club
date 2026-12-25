@@ -201,8 +201,10 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   });
   app.post('/api/auth/request-password-reset', async c => {
     const { email } = await body(c, z.object({ email: emailSchema }));
-    await rate(c.get('admin'), digest(c.get('config').OTP_SECRET, 'recovery', email), 3, 3600);
-    const { error } = await c.get('db').auth.resetPasswordForEmail(email, { redirectTo: `${c.get('config').APP_URL}/reset/` });
+    const config = c.get('config');
+    const testEmail = config.PASSWORD_RESET_TEST_EMAIL?.toLowerCase();
+    if (!testEmail || email.toLowerCase() !== testEmail) await rate(c.get('admin'), digest(config.OTP_SECRET, 'recovery', email), 3, 3600);
+    const { error } = await c.get('db').auth.resetPasswordForEmail(email, { redirectTo: `${config.APP_URL}/reset/` });
     if (error && (error.status === undefined || error.status >= 500)) fail(503, 'We couldn’t send a reset email right now. Please try again shortly.');
     if (error?.status === 429) fail(429, 'Please wait before requesting another reset email.', 'RATE_LIMITED');
     // Same response for unknown and existing addresses.
