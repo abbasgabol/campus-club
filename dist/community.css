@@ -1874,3 +1874,34 @@ body.cc-member-page .cc-message.is-error {
     padding-inline: var(--ws-space-4);
   }
 }
+.cc-byline,
+.cc-byline > a,
+.cc-byline > span {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.cc-byline > a {
+  color: inherit;
+  text-decoration: none;
+}
+.cc-byline > a:hover strong {
+  text-decoration: underline;
+}
+.cc-byline-details {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.cc-byline small,
+.cc-byline time {
+  color: var(--cc-muted, #52647e);
+  font-size: 0.75rem;
+}
+.cc-byline time {
+  white-space: nowrap;
+}
+.cc-comment {
+  margin-block: 1rem;
+}
