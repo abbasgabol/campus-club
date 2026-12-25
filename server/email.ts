@@ -16,3 +16,11 @@ export async function sendInstitutionCode(config: Config, email: string, code: s
   });
   if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
 }
+
+export async function sendTransactionalAlert(config: Config, email: string, subject: string, text: string) {
+  const match=config.EMAIL_FROM.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
+  const sender=match?{name:match[1],email:match[2]}:{name:'Campus Club',email:config.EMAIL_FROM.trim()};
+  const safe=text.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+  const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',signal:AbortSignal.timeout(10000),headers:{'api-key':config.BREVO_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({sender,to:[{email}],subject,textContent:text,htmlContent:`<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:32px;color:#253323"><p>${safe}</p><p>Open Campus Club to continue.</p></div>`})});
+  if(!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
+}

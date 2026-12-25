@@ -13,10 +13,14 @@ const labels = z.array(z.string().trim().min(1).max(32)).max(12).transform(value
   [...new Set(values.map(value => value.toLowerCase()))]);
 export const profileSchema = z.object({
   name: z.string().trim().min(2).max(80),
+  username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),
   role: z.enum(['developer', 'designer', 'marketer', 'entrepreneur', 'exploring']),
   headline: z.string().trim().max(100), bio: z.string().trim().max(600),
   skills: labels, interests: labels, lookingFor: labels,
   availability: z.number().int().min(0).max(40), discoverable: z.boolean(),
+  university: z.string().trim().max(180), degree: z.string().trim().max(120),
+  graduationYear: z.number().int().min(1950).max(2120).nullable(), city: z.string().trim().max(100),
+  socialLinks: z.object({ github: z.string().url().startsWith('https://').or(z.literal('')), linkedin: z.string().url().startsWith('https://').or(z.literal('')), website: z.string().url().startsWith('https://').or(z.literal('')) }).strict(),
 }).strict();
 
 export const generateOtp = () => randomInt(0, 1_000_000).toString().padStart(6, '0');

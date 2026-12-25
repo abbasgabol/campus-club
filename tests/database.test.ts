@@ -45,6 +45,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../supabase/migrations/202612240001_allow_all_edu_pk_emails.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612240002_accept_all_edu_domains.sql', import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612250001_workspace_core.sql', import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612250002_workspace_actions.sql', import.meta.url),'utf8'));
   for (const [label,id] of Object.entries(ids)) {
     await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)', [id,`${label}@nust.edu.pk`,label==='unverified' ? null : new Date()]);
   }
@@ -203,6 +204,26 @@ test('directory search respects membership and excludes the viewer', async () =>
   const first = await memberRpc(ids.a,'public.discover_people($1,$2,$3)',['','',1]);
   assert.ok(Array.isArray(first.people));
   assert.ok(first.people.every((person: {id:string}) => person.id !== ids.a));
+});
+
+test('workspace posts stay within verified members and authors own edits', async () => {
+  const created=await asUser(ids.c,tx=>tx.query<{id:string}>("insert into public.posts(author_id,body) values($1,'A small build update') returning id",[ids.c]));
+  const postId=created.rows[0].id;
+  assert.equal((await asUser(ids.b,tx=>tx.query('select id from public.posts where id=$1',[postId]))).rows.length,1);
+  assert.equal((await asUser(ids.unverified,tx=>tx.query('select id from public.posts where id=$1',[postId]))).rows.length,0);
+  assert.equal((await asUser(ids.b,tx=>tx.query('update public.posts set body=$1 where id=$2 returning id',['changed',postId]))).rows.length,0);
+  await asUser(ids.b,tx=>tx.query('insert into public.post_likes(post_id,user_id) values($1,$2)',[postId,ids.b]));
+  assert.equal((await asUser(ids.a,tx=>tx.query<{user_id:string}>('select user_id from public.post_likes where post_id=$1',[postId]))).rows[0].user_id,ids.b);
+  await assert.rejects(asUser(ids.b,tx=>tx.query('insert into public.comments(post_id,author_id,body) values($1,$2,$3)',[postId,ids.c,'forged author'])),/row-level security/);
+});
+
+test('pitches are visible only to their applicant and request owner', async () => {
+  const request=await asUser(ids.c,tx=>tx.query<{id:string}>("insert into public.collaboration_requests(owner_id,kind,title,idea) values($1,'project','Build together','A longer project idea') returning id",[ids.c]));
+  const pitch=await asUser(ids.b,tx=>tx.query<{id:string}>("insert into public.pitches(request_id,applicant_id,pitch) values($1,$2,'I can help with the design') returning id",[request.rows[0].id,ids.b]));
+  assert.equal((await asUser(ids.a,tx=>tx.query('select id from public.pitches where id=$1',[pitch.rows[0].id]))).rows.length,0);
+  assert.equal((await asUser(ids.b,tx=>tx.query('select id from public.pitches where id=$1',[pitch.rows[0].id]))).rows.length,1);
+  assert.equal((await asUser(ids.c,tx=>tx.query('select id from public.pitches where id=$1',[pitch.rows[0].id]))).rows.length,1);
+  await assert.rejects(asUser(ids.b,tx=>tx.query("update public.pitches set status='accepted' where id=$1",[pitch.rows[0].id])),/permission denied/);
 });
 
 test('new verification requests reactivate valid .edu.pk domains', async () => {

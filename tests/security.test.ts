@@ -35,7 +35,7 @@ test('OTP digests bind user, destination and challenge', () => {
   assert.ok(!first.includes('123456'));
 });
 test('profile schema rejects privilege fields and oversized content', () => {
-  const valid = { name: 'Test Member', role: 'developer', headline: '', bio: '', skills: ['TypeScript','typescript'], interests: ['AI'], lookingFor: ['design'], availability: 5, discoverable: true };
+  const valid = { name: 'Test Member', username: 'test_member', role: 'developer', headline: '', bio: '', skills: ['TypeScript','typescript'], interests: ['AI'], lookingFor: ['design'], availability: 5, discoverable: true, university: 'Campus', degree: 'BSCS', graduationYear: 2028, city: 'Karachi', socialLinks: { github: '', linkedin: '', website: '' } };
   assert.deepEqual(profileSchema.parse(valid).skills, ['typescript']);
   assert.equal(profileSchema.safeParse({ ...valid, verifiedAt: 'now' }).success, false);
   assert.equal(profileSchema.safeParse({ ...valid, bio: 'x'.repeat(601) }).success, false);
@@ -59,7 +59,7 @@ test('matching rewards mutual skills and shared interests with explainable reaso
 test('unconfigured backend fails closed and never reports a successful account', async () => {
   const app = createApp(() => null);
   const config = await app.request('/api/config');
-  assert.deepEqual(await config.json(), { ready: false, googleEnabled: false, universityEmailRule: '.edu or .edu.<country>' });
+  assert.deepEqual(await config.json(), { ready: false, googleEnabled: false, githubEnabled: false, universityEmailRule: '.edu or .edu.<country>' });
   for (const path of ['/api/auth/sign-up/email', '/api/verification/send', '/api/connections']) {
     const response = await app.request(path, { method: 'POST' });
     assert.equal(response.status, 503);
@@ -67,7 +67,7 @@ test('unconfigured backend fails closed and never reports a successful account',
   }
 });
 test('cross-origin writes fail before contacting Supabase', async () => {
-  const app = createApp(() => ({ APP_URL: 'https://campus.test', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'test', OTP_SECRET: 'test', BREVO_API_KEY: 'test', EMAIL_FROM: 'test@example.com', GOOGLE_AUTH_ENABLED: 'false' }));
+  const app = createApp(() => ({ APP_URL: 'https://campus.test', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'test', OTP_SECRET: 'test', BREVO_API_KEY: 'test', EMAIL_FROM: 'test@example.com', GOOGLE_AUTH_ENABLED: 'false', GITHUB_AUTH_ENABLED:'false' }));
   for (const origin of ['https://evil.test', 'null', undefined]) {
     const response = await app.request('/api/connections', { method: 'POST', headers: origin ? { Origin: origin } : {} });
     assert.equal(response.status, 403);

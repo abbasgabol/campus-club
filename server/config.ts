@@ -9,6 +9,7 @@ const envSchema = z.object({
   BREVO_API_KEY: z.string().min(10),
   EMAIL_FROM: z.string().min(5),
   GOOGLE_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
+  GITHUB_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 export type Config = z.infer<typeof envSchema>;
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config | null {

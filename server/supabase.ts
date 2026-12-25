@@ -19,3 +19,9 @@ export function serviceClient(config: Config) {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
 }
+export async function credentialsMatch(config: Config, email: string, password: string) {
+  const verifier=createClient(config.SUPABASE_URL,config.SUPABASE_PUBLISHABLE_KEY,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+  const {data,error}=await verifier.auth.signInWithPassword({email,password});
+  await verifier.auth.signOut({scope:'local'});
+  return !error && Boolean(data.user);
+}
