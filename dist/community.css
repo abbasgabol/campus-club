@@ -1231,13 +1231,30 @@ body.cc-member-page .cc-avatar {
 }
 
 body.cc-member-page .cc-avatar-photo {
-  width: 100%;
-  height: 100%;
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   object-fit: cover;
   border-radius: 50%;
 }
 
-body.cc-member-page :is(.cc-sidebar-bottom > a, .cc-context-person) > .cc-avatar-photo {
+body.cc-member-page :is(.cc-avatar, .cc-follow-avatar) > .cc-avatar-photo {
+  width: 100%;
+  height: 100%;
+}
+
+body.cc-member-page .cc-sidebar-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+body.cc-member-page :is(.cc-sidebar-avatar, .cc-context-person) > .cc-avatar-photo {
   width: 44px;
   height: 44px;
   flex: 0 0 44px;
