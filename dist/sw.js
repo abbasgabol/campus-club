@@ -1,5 +1,6 @@
-const CACHE = 'campus-club-shell-v1';
-const SHELL = ['/offline.html', '/club.css', '/club.js', '/community.css', '/community.js', '/club-icon.svg'];
+const CACHE = 'campus-club-shell-v2';
+const SHELL = ['/offline.html', '/club.css?v=campus-club-release-9', '/club.js?v=campus-club-release-9', '/community.css?v=campus-club-release-9', '/community.js?v=campus-club-release-9', '/club-icon.svg'];
+const SHELL_PATHS = new Set(SHELL.map(asset => new URL(asset, self.location.origin).pathname));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -14,5 +15,5 @@ self.addEventListener('fetch', event => {
     event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
     return;
   }
-  if (SHELL.includes(url.pathname)) event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
+  if (SHELL_PATHS.has(url.pathname)) event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
 });

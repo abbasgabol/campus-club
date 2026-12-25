@@ -190,6 +190,7 @@ test('verified signup continues into profile onboarding and accepts a preset ava
   const before = await (await h.request('/api/me')).json() as any;
   assert.equal(before.membership.institutionName, 'MAJU');
   assert.equal(before.complete, false);
+  assert.equal((await h.request('/api/legal/accept', 'POST', { accepted: true })).status, 200);
   const profile = await h.request('/api/profile', 'PUT', {
     avatarKey: 'Memoji-14.png', name: 'Test Member', username: 'test_member', role: 'developer', headline: 'learning by building', bio: '',
     skills: ['TypeScript'], interests: ['AI'], lookingFor: ['design'], availability: 5, discoverable: true, university: 'MAJU', degree: 'BSCS',
