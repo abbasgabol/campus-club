@@ -305,7 +305,7 @@ function profileForm(profile: Profile | null, onboarding: boolean) {
     <div class="cc-form-columns">${field('GitHub profile', `<input name="github" type="url" value="${esc(profile?.socialLinks?.github || '')}" placeholder="https://github.com/you">`)}${field('LinkedIn profile', `<input name="linkedin" type="url" value="${esc(profile?.socialLinks?.linkedin || '')}" placeholder="https://linkedin.com/in/you">`)}</div>
     ${field('personal site', `<input name="website" type="url" value="${esc(profile?.socialLinks?.website || '')}" placeholder="https://your.site">`)}
     ${field('time you could make for a project', `<select name="availability">${[0, 2, 5, 10, 20, 40].map(hours => `<option value="${hours}" ${Number(profile?.availability ?? 5) === hours ? 'selected' : ''}>${hours === 0 ? 'just exploring for now' : `around ${hours} hours / week`}</option>`).join('')}</select>`)}
-    <label class="cc-check"><input type="checkbox" name="discoverable" ${profile?.discoverable === false ? '' : 'checked'}><span>Let other verified members discover my profile.<small>You can change this any time. Your email is never shown.</small></span></label>${onboarding ? '<label class="cc-check"><input type="checkbox" name="acceptLegal" required><span>I agree to the current draft <a href="/terms/" target="_blank" rel="noopener">Terms</a>, <a href="/privacy/" target="_blank" rel="noopener">Privacy</a>, and <a href="/trust/" target="_blank" rel="noopener">Community principles</a>.<small>These documents are marked draft and need team legal review before launch.</small></span></label>' : ''}<div class="cc-profile-form-bottom"><button class="cc-button cc-primary" type="submit">${onboarding ? 'make myself at home' : 'save my profile'}</button><div class="cc-message" role="status" aria-live="polite"></div></div></form>`;
+    <label class="cc-check"><input type="checkbox" name="discoverable" ${profile?.discoverable === false ? '' : 'checked'}><span>Let other verified members discover my profile.<small>You can change this any time. Your email is never shown.</small></span></label>${onboarding ? '<label class="cc-check"><input type="checkbox" name="acceptLegal" required><span>I agree to the current draft <a href="/terms/" target="_blank" rel="noopener">Terms</a>, <a href="/privacy/" target="_blank" rel="noopener">Privacy</a>, and <a href="/trust/" target="_blank" rel="noopener">Community principles</a>.<small>These documents are marked draft and need team legal review before launch.</small></span></label>' : ''}<div class="cc-profile-form-bottom"><button class="cc-button cc-primary" type="submit">${onboarding ? 'complete sign-in' : 'save my profile'}</button><div class="cc-message" role="status" aria-live="polite"></div></div></form>`;
 }
 function bindProfile(onboarding: boolean) {
   const form = $<HTMLFormElement>('#profile-form')!;
@@ -620,7 +620,7 @@ function bindCardActions() {
 
 async function init() {
   if (route === '/tour') { renderProductTour(); return; }
-  try { config = await api<Config>('/config'); }
+  try { config = await api<Config>('/config', { signal: AbortSignal.timeout(10000) }); }
   catch {
     config = { ready: false, googleEnabled: false, githubEnabled:false, universityEmailRule: '.edu or .edu.<country>' };
   }
