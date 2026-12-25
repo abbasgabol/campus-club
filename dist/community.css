@@ -130,3 +130,20 @@ body.cc-member-page .cc-loading, body.cc-auth-page .cc-loading { display: none; 
   body.cc-member-page .cc-side-nav a:nth-child(n+7) { display: flex; }
   body.cc-member-page .cc-app-topbar { position: relative; top: auto; }
 }
+
+/* Search categories sit directly beneath the workspace search bar. */
+.cc-member-page .cc-search-results { margin: 0; }
+.cc-member-page .cc-search-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 16px; margin: 0 0 20px; border-bottom: 1px solid #cbd7f3; }
+.cc-member-page .cc-search-filters button { border: 1px solid #cbd7f3; border-radius: 999px; padding: 8px 15px; background: #fff; color: #52627f; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cc-member-page .cc-search-filters button:hover { border-color: #8eaff7; color: #1453cf; }
+.cc-member-page .cc-search-filters button[aria-pressed="true"] { background: #1453cf; border-color: #1453cf; color: #fff; }
+.cc-member-page .cc-search-empty { margin: 20px 0; color: #52627f; font-size: 14px; line-height: 1.6; }
+.cc-member-page .cc-search-list { display: grid; gap: 10px; }
+.cc-member-page .cc-search-item { padding: 16px 18px; border: 1px solid #cbd7f3; border-radius: 12px; background: #fff; }
+.cc-member-page .cc-search-item h3 { margin: 0; color: #172033; font-size: 16px; overflow-wrap: anywhere; }
+.cc-member-page .cc-search-item p { margin: 6px 0 0; color: #52627f; font-size: 13px; }
+.cc-member-page #global-search-results .cc-search-member-results { padding: 0 16px; }
+@media (max-width: 680px) {
+  .cc-member-page .cc-search-filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 10px; }
+  .cc-member-page .cc-search-filters button { flex: 0 0 auto; }
+}

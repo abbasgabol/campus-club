@@ -41,6 +41,7 @@ let chatPollTimer: ReturnType<typeof setInterval> | undefined;
 let chatTokenTimer: ReturnType<typeof setTimeout> | undefined;
 let activeChatId: string | null = null;
 let globalSearchTerm = '';
+let globalSearchCategory = 'people';
 
 class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string) { super(message); }
@@ -533,9 +534,26 @@ async function teamsView(){
 }
 async function searchView(){
  const initial=globalSearchTerm;globalSearchTerm='';
- $('#cc-view')!.innerHTML=`${header('find the right people and ideas.','search Campus Club.','Look up a name, @username, skill, project, space, or event.')}<form id="global-search" class="cc-window" role="search"><div class="cc-panel-body">${field('search the community',`<input name="q" required minlength="2" maxlength="80" value="${esc(initial)}" placeholder="@username, name, React, design…">`)}<button class="cc-button cc-primary">search</button></div></form><div id="global-search-results"></div>`;
- const form=$<HTMLFormElement>('#global-search')!, root=$('#global-search-results')!;form.onsubmit=async event=>{event.preventDefault();const q=String(new FormData(form).get('q')).trim();root.innerHTML=loading;try{const result=await api<{people:Person[];projects:Record<string,unknown>[];posts:Record<string,unknown>[];requests:Record<string,unknown>[];events:Record<string,unknown>[];communities:Record<string,unknown>[]}>(`/search?q=${encodeURIComponent(q)}`);const section=(title:string,items:Record<string,unknown>[],label:string,key:string)=>`<section class="cc-search-result-section"><h2>${title}</h2>${items.length?items.map(item=>`<article class="cc-person-card"><span class="cc-role">${esc(item[label])}</span><h3>${esc(item[key])}</h3><p>${esc(item.headline||item.tagline||item.body||item.idea||item.description||'')}</p></article>`).join(''):empty('nothing matched this time.','Try a broader word or another spelling.','⌕')}</section>`;const people=result.people.length?`<section class="cc-search-result-section"><h2>Members</h2><div class="cc-search-member-results">${result.people.map(person=>followSuggestionCard(person)).join('')}</div></section>`:`<section class="cc-search-result-section"><h2>Members</h2>${empty('No members match yet.','Try their @username, a skill, or part of their name.','⌕')}</section>`;root.innerHTML=people+section('Projects',result.projects,'visibility','title')+section('Posts',result.posts,'kind','body')+section('Open teammate calls',result.requests,'kind','title')+section('Events',result.events,'event_type','title')+section('Spaces',result.communities,'slug','name');bindFollowButtons(root);}catch(error){root.innerHTML=empty('search is having a moment.','Try again shortly.','☁');guardedError(error,$('#cc-global-message'));}};
- if(initial) form.requestSubmit();
+ const categories = [['people','People'],['communities','Communities'],['projects','Projects'],['posts','Posts'],['requests','Team calls'],['events','Events']] as const;
+ type Category = typeof categories[number][0];
+ type Results = {people:Person[];projects:Record<string,unknown>[];posts:Record<string,unknown>[];requests:Record<string,unknown>[];events:Record<string,unknown>[];communities:Record<string,unknown>[]};
+ let category:Category=categories.find(([key])=>key===globalSearchCategory)?.[0]||'people', results:Results|null=null, query='';
+ $('#cc-view')!.innerHTML=`<section class="cc-search-results"><nav class="cc-search-filters" aria-label="Search categories">${categories.map(([key,label])=>`<button type="button" data-search-category="${key}" aria-pressed="${key===category}">${label}</button>`).join('')}</nav><div id="global-search-results" aria-live="polite"></div></section>`;
+ const root=$('#global-search-results')!, filters=$('.cc-search-filters')!;
+ const render=()=>{
+   filters.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.searchCategory===category)));
+   if(!results||!query){root.innerHTML='';return;}
+   const label=categories.find(([key])=>key===category)![1];
+   const items=results[category];
+   if(!items.length){root.innerHTML=`<p class="cc-search-empty">No ${label.toLowerCase()} found for <strong>${esc(query)}</strong>. Try another search or choose a different filter.</p>`;return;}
+   if(category==='people'){root.innerHTML=`<div class="cc-search-member-results">${results.people.map(person=>followSuggestionCard(person)).join('')}</div>`;bindFollowButtons(root);return;}
+   root.innerHTML=`<div class="cc-search-list">${(items as Record<string,unknown>[]).map(item=>`<article class="cc-search-item"><h3>${esc(item.title||item.name||item.body||'Result')}</h3>${item.description||item.tagline||item.idea?`<p>${esc(item.description||item.tagline||item.idea)}</p>`:''}</article>`).join('')}</div>`;
+ };
+ filters.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.onclick=()=>{category=button.dataset.searchCategory as Category;globalSearchCategory=category;render();});
+ const searchInput=$<HTMLInputElement>('#cc-workspace-search input')!; if(initial)searchInput.value=initial;
+ if(initial.length<2)return;
+ query=initial;
+ try{const data=await api<Results>(`/search?q=${encodeURIComponent(initial)}`);if(!root.isConnected)return;results=data;render();}catch(error){if(!root.isConnected)return;root.innerHTML='<p class="cc-search-empty">Search could not load. Please try again.</p>';guardedError(error,$('#cc-global-message'));}
 }
 async function mentorshipView(){
  $('#cc-view')!.innerHTML=`${header('share a little of what you know.', 'mentorship.', 'Offer a short slot or ask someone experienced for guidance.')}<form id="mentor-slot-form" class="cc-window"><div class="cc-panel-body"><h2>offer a time slot</h2>${field('when','<input name="startsAt" type="datetime-local" required>')}${field('minutes','<input name="minutes" type="number" min="15" max="120" step="15" value="30" required>')}${field('topic','<input name="topic" maxlength="180" placeholder="portfolio reviews, getting started with cloud…">')}<button class="cc-button cc-primary">offer this slot</button><div class="cc-message"></div></div></form><div id="mentorship-slots">${loading}</div>`;
