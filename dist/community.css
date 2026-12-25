@@ -1951,3 +1951,19 @@ body.cc-member-page .cc-message.is-error {
 .cc-notice-link:hover {
   text-decoration: underline;
 }
+.cc-form-disclosure {
+  margin-block: 1rem;
+}
+.cc-form-disclosure > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #1453cf;
+  font-weight: 600;
+  padding: 0.65rem 0;
+}
+.cc-form-disclosure[open] > summary {
+  margin-bottom: 0.5rem;
+}
+.cc-workspace .cc-field[hidden] {
+  display: none;
+}
