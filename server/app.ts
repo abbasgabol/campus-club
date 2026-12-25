@@ -338,6 +338,15 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     const signed = checked(await db.storage.from('avatars').createSignedUrl(path, 300));
     return c.json({ avatarUrl: signed!.signedUrl, avatarKey: null });
   });
+  app.get('/api/workspace/checklist', async c => {
+    const {user}=await member(c), db=c.get('db');
+    const [profile,follows,spaces]=await Promise.all([
+      db.from('member_profiles').select('bio').eq('id',user.id).maybeSingle(),
+      db.from('follows').select('followed_id').eq('follower_id',user.id).limit(1),
+      db.from('community_members').select('community_id').eq('user_id',user.id).limit(1),
+    ]);
+    return c.json({followed:!!(checked(follows)||[]).length,introduced:!!checked(profile)?.bio?.trim(),joined:!!(checked(spaces)||[]).length});
+  });
   app.get('/api/feed', async c => {
     const { user } = await member(c), db = c.get('db');
     const parsed = z.object({ tab: z.enum(['latest','for-you','following','saved']).default('latest'), page: z.coerce.number().int().min(1).max(500).default(1) }).safeParse(c.req.query());
