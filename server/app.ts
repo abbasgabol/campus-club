@@ -119,7 +119,14 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     const input = await body(c, z.object({ name: z.string().trim().min(2).max(80), email: emailSchema, password: passwordSchema }));
     await institution(c.get('admin'), input.email);
     await rate(c.get('admin'), digest(c.get('config').OTP_SECRET, 'signup', input.email), 10, 3600);
-    const { data, error } = await c.get('db').auth.signUp({ email: input.email, password: input.password, options: { data: { name: input.name } } });
+    const { data, error } = await c.get('db').auth.signUp({
+      email: input.email,
+      password: input.password,
+      options: {
+        data: { name: input.name },
+        emailRedirectTo: `${c.get('config').APP_URL}/api/auth/callback`,
+      },
+    });
     if (error) {
       const authCode = error.code || 'signup_failed';
       console.error('Supabase email signup rejected', { code: authCode, status: error.status });
@@ -213,9 +220,13 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     const { data } = await c.get('db').auth.getUser();
     if (!data.user) {
       // Generic response avoids revealing whether an account exists.
-      const resend = await c.get('db').auth.resend({ type: 'signup', email });
-      if (resend.error && (resend.error.status === undefined || resend.error.status >= 500)) fail(503, 'We couldn’t send your code right now. Please try again shortly.', 'EMAIL_DELIVERY_FAILED');
-      if (resend.error?.status === 429) fail(429, 'Please wait before requesting another code.', 'RATE_LIMITED');
+      const resend = await c.get('db').auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: `${config.APP_URL}/api/auth/callback` },
+      });
+      if (resend.error && (resend.error.status === undefined || resend.error.status >= 500)) fail(503, 'We couldn’t send your confirmation email right now. Please try again shortly.', 'EMAIL_DELIVERY_FAILED');
+      if (resend.error?.status === 429) fail(429, 'Please wait before requesting another confirmation email.', 'RATE_LIMITED');
       return c.json({ ok: true, retryAfter: 60 });
     }
     const nonce = randomUUID(), code = generateOtp();

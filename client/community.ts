@@ -208,6 +208,26 @@ function verificationCode(email: string, signupPending = false) {
     }, 'Checking your code…');
   });
 }
+function pendingSignupConfirmation(email: string) {
+  onboardingShell(0, `<span class="cc-label">one last hello</span><h2>confirm your inbox.</h2><p>Supabase sent a confirmation <strong>link</strong> to <strong class="cc-email">${esc(email)}</strong>. Open that email and click “Confirm email address.” This first link confirms your Campus Club login; the university verification code comes next.</p><div class="cc-message" id="signup-confirm-message" role="status" aria-live="polite"></div><div class="cc-resend"><span>Can’t find it? Check spam and junk.</span><button id="resend-confirmation" class="cc-quiet-button" disabled>resend in 60s</button></div><button class="cc-quiet-button" id="change-email">use a different email</button>`);
+  const resend = $<HTMLButtonElement>('#resend-confirmation')!;
+  const countdown = () => {
+    if (retryTimer) clearInterval(retryTimer);
+    let seconds = 60; resend.disabled = true; resend.textContent = 'resend in 60s';
+    retryTimer = setInterval(() => { seconds--; resend.textContent = seconds > 0 ? `resend in ${seconds}s` : 'send a fresh confirmation link'; if (seconds <= 0) { clearInterval(retryTimer); resend.disabled = false; } }, 1000);
+  };
+  countdown();
+  resend.addEventListener('click', async () => {
+    await busy(resend, async () => {
+      try {
+        await api('/verification/send', { method: 'POST', body: JSON.stringify({ email }) });
+        message($('#signup-confirm-message'), 'If this account can receive a confirmation email, a fresh link is on its way.');
+      } catch (error) { guardedError(error, $('#signup-confirm-message')); }
+    }, 'Sending…');
+    countdown();
+  });
+  $('#change-email')?.addEventListener('click', () => { clearInterval(retryTimer); location.assign('/signup/'); });
+}
 function profileForm(profile: Profile | null, onboarding: boolean) {
   const value = (key: keyof Profile, fallback = '') => esc(profile?.[key] ?? fallback);
   return `<form id="profile-form" method="post" action="/api/profile"><div class="cc-form-columns">${field('your name', `<input name="name" required maxlength="80" autocomplete="name" value="${value('name', me.user.name)}" placeholder="what should we call you?">`)}${field('your corner of tech', `<select name="role" required><option value="">choose your corner</option>${roles.map(([key, title]) => `<option value="${key}" ${profile?.role === key ? 'selected' : ''}>${title}</option>`).join('')}</select>`)}</div>${field('a little introduction', `<input name="headline" maxlength="100" value="${value('headline')}" placeholder="building thoughtful things for the web">`, 'A sentence people can say hello to.')}${field('about you', `<textarea name="bio" rows="3" maxlength="600" placeholder="What are you learning, making, or excited to explore?">${value('bio')}</textarea>`)}<div class="cc-form-columns">${field('skills you bring', `<input name="skills" maxlength="400" value="${esc(profile?.skills?.join(', ') || '')}" placeholder="React, Figma, storytelling">`, 'Separate with commas. Up to 10 skills.')}${field('skills you’d love to team up with', `<input name="lookingFor" maxlength="400" value="${esc(profile?.lookingFor?.join(', ') || '')}" placeholder="UI design, Python, marketing">`, 'These help us suggest complementary people.')}</div><fieldset class="cc-interests"><legend>what sparks your curiosity?</legend><div class="cc-interest-chips">${[...new Set([...interestOptions, ...(profile?.interests || [])])].map(interest => `<label><input type="checkbox" name="interest" value="${esc(interest)}" ${profile?.interests?.includes(interest) ? 'checked' : ''}><span>${esc(interest)}</span></label>`).join('')}</div></fieldset>${field('time you could make for a project', `<select name="availability">${[0, 2, 5, 10, 20, 40].map(hours => `<option value="${hours}" ${Number(profile?.availability ?? 5) === hours ? 'selected' : ''}>${hours === 0 ? 'just exploring for now' : `around ${hours} hours / week`}</option>`).join('')}</select>`)}<label class="cc-check"><input type="checkbox" name="discoverable" ${profile?.discoverable === false ? '' : 'checked'}><span>Let other verified members discover my profile.<small>You can change this any time. Your email is never shown.</small></span></label>${onboarding ? '<p class="cc-footnote">By joining, you agree to our <a href="/trust/" target="_blank" rel="noopener">community principles</a>. Be thoughtful, give credit, and respect a “no.”</p>' : ''}<div class="cc-profile-form-bottom"><button class="cc-button cc-primary" type="submit">${onboarding ? 'make myself at home' : 'save my profile'}</button><div class="cc-message" role="status" aria-live="polite"></div></div></form>`;
@@ -393,7 +413,7 @@ async function init() {
       const pendingEmail = new URLSearchParams(location.search).get('email');
       if (route === '/verify' && pendingEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pendingEmail) && pendingEmail.length <= 254) {
         me = { user: { id: '', name: 'a future club member', email: pendingEmail }, membership: null, profile: null, complete: false };
-        verificationCode(pendingEmail, true); return;
+        pendingSignupConfirmation(pendingEmail); return;
       }
       location.replace('/login/'); return;
     }
