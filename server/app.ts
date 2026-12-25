@@ -500,7 +500,8 @@ return c.json({post:{id:p!.id,kind:p!.kind,body:p!.body,linkUrl:p!.link_url,imag
     const filters=parsed.data!; let query=c.get('db').from('collaboration_requests').select('*').eq('status','open').order('created_at',{ascending:false}).limit(50);
     if(filters.type) query=query.eq('kind',filters.type); if(filters.q) query=query.ilike('title',`%${filters.q}%`);
     const rows=checked(await query)||[], ids=[...new Set(rows.map((r:Row)=>r.owner_id))], profiles=ids.length?checked(await c.get('db').from('member_profiles').select('id,name,role').in('id',ids))||[]:[], index=new Map(profiles.map((p:Row)=>[p.id,p]));
-    const my=rows.map((r:Row)=>({id:r.id,kind:r.kind,title:r.title,idea:r.idea,skillsNeeded:r.skills_needed,openSpots:r.open_spots,hoursPerWeek:r.hours_per_week,deadline:r.deadline,remote:r.remote,city:r.city,status:r.status,createdAt:r.created_at,owner:index.get(r.owner_id)||null,isMine:r.owner_id===user.id})); return c.json({requests:my});
+    const teams=rows.length?checked(await c.get('db').from('teams').select('id,request_id').in('request_id',rows.map((r:Row)=>r.id)))||[]:[];
+    const my=rows.map((r:Row)=>({id:r.id,kind:r.kind,title:r.title,idea:r.idea,skillsNeeded:r.skills_needed,openSpots:r.open_spots,hoursPerWeek:r.hours_per_week,deadline:r.deadline,teamId:teams.find((t:Row)=>t.request_id===r.id)?.id||null,remote:r.remote,city:r.city,status:r.status,createdAt:r.created_at,owner:index.get(r.owner_id)||null,isMine:r.owner_id===user.id})); return c.json({requests:my});
   });
   app.post('/api/collaboration', async c => {
     const {user}=await member(c); await requireLegal(c,user.id); await rate(c.get('admin'),`requests:${user.id}`,12,3600);
