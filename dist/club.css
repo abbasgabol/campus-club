@@ -138,3 +138,24 @@ html,body{max-width:100%;overflow-x:clip}body{background:#fff;color:var(--ink)}
   .hero-assets .asset-sponge{left:3%;right:auto;top:26px;width:132px;height:99px}
   .hero .float-profile{top:148px}
 }
+/* Marked desktop placements: folder centered, phone at right, bin at the folder's former corner. */
+@media(min-width:961px){
+  .hero-assets .asset-sysicon0{left:38%;right:auto;top:125px;width:96px;height:96px}
+  .hero-assets .asset-phone{left:auto;right:15%;top:145px;width:76px;height:152px}
+  .hero-assets .asset-sysicon1{left:auto;right:5%;top:88px;width:46px;height:46px}
+}
+@media(min-width:781px) and (max-width:960px){
+  .hero-assets .asset-sysicon0{left:39%;right:auto;top:120px;width:70px;height:70px}
+  .hero-assets .asset-phone{left:auto;right:14%;top:155px;width:58px;height:116px}
+  .hero-assets .asset-sysicon1{left:auto;right:5%;top:88px;width:36px;height:36px}
+}
+@media(max-width:780px){
+  .hero-assets .asset-sysicon0{left:43%;right:auto;top:75px;width:42px;height:42px}
+  .hero-assets .asset-phone{left:auto;right:7%;top:555px;width:35px;height:70px}
+  .hero-assets .asset-sysicon1{left:auto;right:8%;top:195px;width:34px;height:34px}
+}
+@media(max-width:420px){
+  .hero-assets .asset-sysicon0{left:44%;top:70px;width:36px;height:36px}
+  .hero-assets .asset-phone{right:6%;top:545px;width:30px;height:60px}
+  .hero-assets .asset-sysicon1{right:7%;top:190px;width:30px;height:30px}
+}
