@@ -5,6 +5,7 @@ export const workspaceNavigation = [
   ['collaborate', 'collaborate', 'Collaborate'],
   ['teams', 'teams', 'Team rooms'],
   ['projects', 'projects', 'Projects'],
+  ['saved', 'bookmark', 'Saved'],
   ['communities', 'spaces', 'Spaces'],
   ['mentorship', 'mentorship', 'Mentorship'],
   ['events', 'events', 'Events'],
