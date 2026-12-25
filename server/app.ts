@@ -85,7 +85,9 @@ async function emailAlert(admin: SupabaseClient, config: Config, targetId: strin
 }
 async function publicProfile(row: Row, db: SupabaseClient) {
   let avatarUrl: string | null = null;
-  if (row.avatar_path) {
+  const preset = typeof row.avatar_path === 'string' ? row.avatar_path.match(/\/preset\/(Memoji-(?:0[1-9]|1\d|2[0-6])\.png)$/) : null;
+  if (preset) avatarUrl = `/assets/memoji/${preset[1]}`;
+  else if (row.avatar_path) {
     const result = await db.storage.from('avatars').createSignedUrl(row.avatar_path, 300);
     avatarUrl = result.data?.signedUrl ?? null;
   }
@@ -95,7 +97,7 @@ async function publicProfile(row: Row, db: SupabaseClient) {
     availability: row.availability, discoverable: row.discoverable,
     institutionName: row.institution_name, username: row.username, university: row.university,
     degree: row.degree, graduationYear: row.graduation_year, city: row.city, socialLinks: row.social_links, visibility: row.visibility,
-    avatarUrl,
+    avatarUrl, avatarKey: preset?.[1] ?? null,
   };
 }
 
@@ -289,8 +291,10 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   });
   app.put('/api/profile', async c => {
     const { user, profile: existing } = await member(c, false), profile = await body(c, profileSchema);
-    const row = { name: profile.name, username: profile.username, university: profile.university, degree: profile.degree, graduation_year: profile.graduationYear, city: profile.city, social_links: profile.socialLinks, role: profile.role, headline: profile.headline, bio: profile.bio, skills: profile.skills, interests: profile.interests, looking_for: profile.lookingFor, availability: profile.availability, discoverable: profile.discoverable };
+    const row: Row = { name: profile.name, username: profile.username, university: profile.university, degree: profile.degree, graduation_year: profile.graduationYear, city: profile.city, social_links: profile.socialLinks, role: profile.role, headline: profile.headline, bio: profile.bio, skills: profile.skills, interests: profile.interests, looking_for: profile.lookingFor, availability: profile.availability, discoverable: profile.discoverable };
+    if (profile.avatarKey) row.avatar_path = `${user.id}/preset/${profile.avatarKey}`;
     checked(existing ? await c.get('db').from('profiles').update(row).eq('id', user.id) : await c.get('db').from('profiles').insert({ id: user.id, ...row }));
+    if (profile.avatarKey && existing?.avatar_path && !existing.avatar_path.includes('/preset/')) await c.get('db').storage.from('avatars').remove([existing.avatar_path]);
     const result = checked(await c.get('db').from('member_profiles').select('*').eq('id', user.id).single());
     return c.json({ profile: await publicProfile(result, c.get('db')) });
   });
@@ -308,7 +312,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     if (result.error) { await db.storage.from('avatars').remove([path]); fail(503, 'Could not save your image. Please try again.'); }
     if (profile.avatar_path) await db.storage.from('avatars').remove([profile.avatar_path]);
     const signed = checked(await db.storage.from('avatars').createSignedUrl(path, 300));
-    return c.json({ avatarUrl: signed!.signedUrl });
+    return c.json({ avatarUrl: signed!.signedUrl, avatarKey: null });
   });
   app.get('/api/feed', async c => {
     const { user } = await member(c), db = c.get('db');

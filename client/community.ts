@@ -5,7 +5,7 @@ import { renderProductTour } from './product-tour';
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
   skills: string[]; interests: string[]; lookingFor: string[];
-  availability: number; discoverable: boolean; institutionName: string; avatarUrl?: string;
+  availability: number; discoverable: boolean; institutionName: string; avatarUrl?: string; avatarKey?: string | null;
   username?: string; university?: string; degree?: string; graduationYear?: number | null; city?: string;
   visibility?: 'members'|'connections'|'private'|'public';
   socialLinks?: { github?: string; linkedin?: string; website?: string };
@@ -262,7 +262,10 @@ function pendingSignupConfirmation(email: string) {
 }
 function profileForm(profile: Profile | null, onboarding: boolean) {
   const value = (key: keyof Profile, fallback = '') => esc(profile?.[key] ?? fallback);
+  const selectedAvatar = profile?.avatarKey || (onboarding ? 'Memoji-01.png' : '');
+  const avatarPicker = `<fieldset class="cc-memoji-picker"><legend>choose your little face</legend><p>Pick any avatar that feels like you. You can change it any time.</p><div class="cc-memoji-grid">${Array.from({ length: 26 }, (_, index) => { const key = `Memoji-${String(index + 1).padStart(2, '0')}.png`; return `<label class="cc-memoji-choice ${selectedAvatar === key ? 'is-selected' : ''}" title="Choose avatar ${index + 1}"><input type="radio" name="avatarKey" value="${key}" aria-label="Choose avatar ${index + 1}" ${selectedAvatar === key ? 'checked' : ''}><img src="/assets/memoji/${key}" alt=""></label>`; }).join('')}</div></fieldset>`;
   return `<form id="profile-form" method="post" action="/api/profile">
+    ${avatarPicker}
     <div class="cc-form-columns">${field('your name', `<input name="name" required maxlength="80" autocomplete="name" value="${value('name', me.user.name)}" placeholder="what should we call you?">`)}${field('username', `<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${value('username')}" placeholder="your_name">`, 'Letters, numbers, and underscores.')}</div>
     <div class="cc-form-columns">${field('university', `<input name="university" maxlength="180" value="${value('university', me.membership?.institutionName || '')}" placeholder="your university">`)}${field('degree or program', `<input name="degree" maxlength="120" value="${value('degree')}" placeholder="BS Computer Science">`)}</div>
     <div class="cc-form-columns">${field('graduation year', `<input name="graduationYear" type="number" min="1950" max="2120" value="${profile?.graduationYear ?? ''}" placeholder="2028">`)}${field('city', `<input name="city" maxlength="100" value="${value('city')}" placeholder="Karachi">`)}</div>
@@ -277,18 +280,19 @@ function profileForm(profile: Profile | null, onboarding: boolean) {
 }
 function bindProfile(onboarding: boolean) {
   const form = $<HTMLFormElement>('#profile-form')!;
+  form.querySelectorAll<HTMLInputElement>('input[name="avatarKey"]').forEach(input => input.addEventListener('change', () => form.querySelectorAll('.cc-memoji-choice').forEach(choice => choice.classList.toggle('is-selected', Boolean(choice.querySelector<HTMLInputElement>('input')?.checked)))));
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!form.reportValidity()) return;
     const data = new FormData(form);
     const year=String(data.get('graduationYear')||'').trim();
-    const profile = { name: String(data.get('name')).trim(), username: String(data.get('username')).trim(), university: String(data.get('university')).trim(), degree: String(data.get('degree')).trim(), graduationYear: year ? Number(year) : null, city: String(data.get('city')).trim(), socialLinks: { github: String(data.get('github')).trim(), linkedin: String(data.get('linkedin')).trim(), website: String(data.get('website')).trim() }, role: String(data.get('role')), headline: String(data.get('headline')).trim(), bio: String(data.get('bio')).trim(), skills: tokens(data.get('skills')), interests: data.getAll('interest').map(String), lookingFor: tokens(data.get('lookingFor')), availability: Number(data.get('availability')), discoverable: data.has('discoverable') };
+    const profile = { avatarKey: String(data.get('avatarKey') || me.profile?.avatarKey || '') || undefined, name: String(data.get('name')).trim(), username: String(data.get('username')).trim(), university: String(data.get('university')).trim(), degree: String(data.get('degree')).trim(), graduationYear: year ? Number(year) : null, city: String(data.get('city')).trim(), socialLinks: { github: String(data.get('github')).trim(), linkedin: String(data.get('linkedin')).trim(), website: String(data.get('website')).trim() }, role: String(data.get('role')), headline: String(data.get('headline')).trim(), bio: String(data.get('bio')).trim(), skills: tokens(data.get('skills')), interests: data.getAll('interest').map(String), lookingFor: tokens(data.get('lookingFor')), availability: Number(data.get('availability')), discoverable: data.has('discoverable') };
     await busy($<HTMLButtonElement>('[type=submit]', form)!, async () => {
       try {
         if (onboarding) await api('/legal/accept', { method: 'POST', body: JSON.stringify({ accepted: data.has('acceptLegal') }) });
         await api('/profile', { method: 'PUT', body: JSON.stringify(profile) });
         me = await api<Me>('/me');
         if (onboarding) location.assign('/community/');
-        else { message($('.cc-message', form), 'Saved. Your corner is up to date.'); updateMemberIdentity(); }
+        else { profileView(); message($('.cc-global-message'), 'Saved. Your corner is up to date.'); }
       } catch (error) { guardedError(error, $('.cc-message', form)); }
     }, 'Saving your corner…');
   });
@@ -307,11 +311,12 @@ async function signOut(event?: Event) {
 }
 function updateMemberIdentity() {
   document.querySelectorAll('[data-member-name]').forEach(element => element.textContent = me.profile?.name || me.user.name);
-  document.querySelectorAll('[data-member-initials]').forEach(element => element.innerHTML = initials(me.profile?.name || me.user.name));
+  document.querySelectorAll('[data-member-initials]').forEach(element => { element.innerHTML = me.profile?.avatarUrl ? `<img class="cc-avatar-photo" alt="" src="${esc(me.profile.avatarUrl)}">` : initials(me.profile?.name || me.user.name); });
 }
 function communityShell() {
   document.body.classList.add('cc-app-page');
   $('#community-root')!.innerHTML = `<main class="cc-workspace"><aside class="cc-sidebar"><a class="cc-desk-label" href="/community/"><img src="/club-icon.svg" alt=""><span>your little corner<br><small>of the internet.</small></span></a><nav class="cc-side-nav" aria-label="Community navigation">${[['home','⌂','home'],['collaborate','✳','collaborate'],['events','◷','events'],['discover','☻','people'],['communities','◉','communities'],['messages','✉','messages'],['notifications','♡','notifications'],['profile','✎','profile'],['settings','⚙','settings']].map(([key,icon,label])=>`<a href="#${key}" data-view="${key}"><span aria-hidden="true">${icon}</span>${label}</a>`).join('')}</nav><div class="cc-sidebar-note"><span aria-hidden="true">✳</span><p>good things start<br>with a small hello.</p><small>No perfect pitch needed.</small></div><div class="cc-member-menu"><div class="cc-avatar sage" data-member-initials>${initials(me.profile?.name || me.user.name)}</div><div><strong data-member-name>${esc(me.profile?.name || me.user.name)}</strong><small>your club membership</small></div><button class="cc-quiet-button" data-signout>log out</button></div></aside><section class="cc-workarea"><div class="cc-desktop-status"><span>campus club / community</span><span class="cc-verified">✓ institution verified</span></div><div id="cc-global-message" class="cc-message cc-global-message" role="status" aria-live="polite"></div><div id="cc-view"></div></section></main><dialog id="cc-confirm" class="cc-confirm"><form method="dialog"><h2 id="cc-confirm-title"></h2><p id="cc-confirm-description"></p><div class="cc-dialog-actions"><button class="cc-button" value="cancel">keep it as is</button><button class="cc-button cc-danger" value="confirm">confirm</button></div></form></dialog>`;
+  updateMemberIdentity();
   $('[data-signout]')?.addEventListener('click', signOut);
   window.addEventListener('hashchange', renderView);
   void renderView();
@@ -414,11 +419,11 @@ function profileView() {
       const form=new FormData(); form.append('file', file);
       const res=await fetch('/api/profile/avatar',{method:'POST',body:form}); const data=await res.json();
       if(!res.ok) throw new Error(data.error || 'Could not upload photo.');
-      if(me.profile) me.profile.avatarUrl=data.avatarUrl;
+      if(me.profile) { me.profile.avatarUrl=data.avatarUrl; me.profile.avatarKey=null; }
       profileView(); message($('#cc-global-message'),'Profile photo updated.');
     } catch(error) { message($('#cc-global-message'),errorText(error),true); } finally { input.disabled=false; }
   };
-  if (me.profile?.avatarUrl) { const img=document.createElement('img'); img.src=me.profile.avatarUrl; img.alt='Your profile photo'; img.className='cc-avatar'; $('.cc-profile-pass .cc-avatar')?.replaceWith(img); }
+  if (me.profile?.avatarUrl) { const img=document.createElement('img'); img.src=me.profile.avatarUrl; img.alt='Your chosen profile avatar'; img.className='cc-avatar'; $('.cc-profile-pass .cc-avatar')?.replaceWith(img); }
   if (me.profile?.visibility === 'public' && me.profile.discoverable && me.profile.username) { const link=document.createElement('a'); link.className='cc-button'; link.href=`/u/${encodeURIComponent(me.profile.username)}`; link.textContent='view my public profile'; aside.append(link); }
 
 }

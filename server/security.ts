@@ -12,6 +12,7 @@ export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').
 const labels = z.array(z.string().trim().min(1).max(32)).max(12).transform(values =>
   [...new Set(values.map(value => value.toLowerCase()))]);
 export const profileSchema = z.object({
+  avatarKey: z.string().regex(/^Memoji-(?:0[1-9]|1\d|2[0-6])\.png$/).optional(),
   name: z.string().trim().min(2).max(80),
   username: z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),
   role: z.enum(['developer', 'designer', 'marketer', 'entrepreneur', 'exploring']),

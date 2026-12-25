@@ -37,6 +37,8 @@ test('OTP digests bind user, destination and challenge', () => {
 test('profile schema rejects privilege fields and oversized content', () => {
   const valid = { name: 'Test Member', username: 'test_member', role: 'developer', headline: '', bio: '', skills: ['TypeScript','typescript'], interests: ['AI'], lookingFor: ['design'], availability: 5, discoverable: true, university: 'Campus', degree: 'BSCS', graduationYear: 2028, city: 'Karachi', socialLinks: { github: '', linkedin: '', website: '' } };
   assert.deepEqual(profileSchema.parse(valid).skills, ['typescript']);
+  assert.equal(profileSchema.safeParse({ ...valid, avatarKey: 'Memoji-26.png' }).success, true);
+  assert.equal(profileSchema.safeParse({ ...valid, avatarKey: '../../private.png' }).success, false);
   assert.equal(profileSchema.safeParse({ ...valid, verifiedAt: 'now' }).success, false);
   assert.equal(profileSchema.safeParse({ ...valid, bio: 'x'.repeat(601) }).success, false);
   assert.equal(profileSchema.safeParse({ ...valid, availability: 100 }).success, false);
