@@ -1,5 +1,17 @@
 import type { Config } from './config.js';
 
+function providerFailure(status: number, body: unknown) {
+  const value = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+  const rawCode = value.code ?? value.errorCode;
+  const providerCode = typeof rawCode === 'string' ? rawCode.replace(/[^a-zA-Z0-9_. -]/g, '').slice(0, 80) : undefined;
+  return Object.assign(new Error('EMAIL_DELIVERY_FAILED'), { providerStatus: status, providerCode });
+}
+async function responseFailure(response: Response) {
+  let body: unknown;
+  try { body = await response.json(); } catch { body = undefined; }
+  return providerFailure(response.status, body);
+}
+
 export async function sendInstitutionCode(config: Config, email: string, code: string, nonce: string) {
   const senderMatch = config.EMAIL_FROM.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
   const sender = senderMatch
@@ -14,7 +26,7 @@ export async function sendInstitutionCode(config: Config, email: string, code: s
       htmlContent: `<div style="font-family:Arial,sans-serif;color:#243527;max-width:520px;margin:auto;padding:32px"><h1>a little hello.</h1><p>Verify your institution email to join Campus Club.</p><p style="font-size:36px;letter-spacing:8px;font-weight:bold">${code}</p><p>This code expires in 10 minutes. Never share it with anyone.</p><p>If you didn’t request this code, you can ignore this email.</p></div>`,
     }),
   });
-  if (!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
+  if (!response.ok) throw await responseFailure(response);
 }
 
 export async function sendTransactionalAlert(config: Config, email: string, subject: string, text: string) {
@@ -22,5 +34,5 @@ export async function sendTransactionalAlert(config: Config, email: string, subj
   const sender=match?{name:match[1],email:match[2]}:{name:'Campus Club',email:config.EMAIL_FROM.trim()};
   const safe=text.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',signal:AbortSignal.timeout(10000),headers:{'api-key':config.BREVO_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({sender,to:[{email}],subject,textContent:text,htmlContent:`<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:32px;color:#253323"><p>${safe}</p><p>Open Campus Club to continue.</p></div>`})});
-  if(!response.ok) throw new Error('EMAIL_DELIVERY_FAILED');
+  if(!response.ok) throw await responseFailure(response);
 }

@@ -43,7 +43,7 @@ In **Authentication → Email Templates**, paste the supplied files:
 | Confirm signup | `supabase/templates/confirm-signup.html` | Your Campus Club verification code |
 | Reset password | `supabase/templates/recovery.html` | A fresh start for your Campus Club account |
 
-The confirmation template displays `{{ .Token }}`. Users enter the code in Campus Club; the server calls Supabase's OTP verifier. The recovery template sends the token hash to `/api/auth/recovery`, where it is checked before a short-lived reset session is created. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
+The confirmation template displays `{{ .Token }}`. After signup, users enter this code on the verification screen; the server calls Supabase's OTP verifier with the email signup type. The recovery template opens the public reset page with `{{ .TokenHash }}` in the URL fragment. The page waits for the user to press **continue to reset** before posting the token hash to the server. This keeps it out of the initial HTTP request and prevents mail security scanners that prefetch links from consuming the one-time reset token. The server then creates a short-lived, HttpOnly recovery session. [Supabase email templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 
 ## 3. Connect email delivery
 
@@ -129,7 +129,7 @@ Open `/api/config` on your deployment. `ready: true` means the required server s
 3. Complete both profiles. Search for the other member, send a request, and confirm that only the recipient can accept or decline it. Repeated requests should not produce duplicates.
 4. Accept the request and check both members' connection lists. Block the other account and confirm profiles and requests disappear in both directions.
 5. Upload a PNG, JPEG, or WebP avatar below 2 MB. Check it appears for permitted members, while the bucket and unauthenticated object URLs remain private.
-6. Request a password reset, use its email link, change the password, and confirm the previous password no longer works. Log out and confirm member API access stops.
+6. Request a password reset, open its email link in a fresh browser, press **continue to reset**, change the password, and confirm the previous password no longer works. Log out and confirm member API access stops. Opening the email link alone must not consume the token.
 
 The repository's automated tests exercise database permissions and application behavior locally. Live email delivery, Google/GitHub OAuth, and your hosted Supabase configuration still need this check after you add the keys.
 

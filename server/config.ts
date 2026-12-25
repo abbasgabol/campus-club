@@ -7,7 +7,10 @@ const envSchema = z.object({
   APP_URL: z.string().url(),
   OTP_SECRET: z.string().min(32),
   BREVO_API_KEY: z.string().min(10),
-  EMAIL_FROM: z.string().min(5),
+  EMAIL_FROM: z.string().trim().refine(value => {
+    const match = value.match(/^\s*(.*?)\s*<([^<>]+)>\s*$/);
+    return z.string().email().safeParse(match ? match[2] : value).success;
+  }, 'Use a valid sender email address, optionally formatted as Campus Club <email@domain.com>.'),
   GOOGLE_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
   GITHUB_AUTH_ENABLED: z.enum(['true', 'false']).default('false'),
 });

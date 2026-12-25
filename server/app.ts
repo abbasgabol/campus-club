@@ -101,7 +101,16 @@ async function publicProfile(row: Row, db: SupabaseClient) {
   };
 }
 
-export function createApp(configProvider: () => Config | null = readConfig) {
+type AppDependencies = {
+  sessionClient?: typeof sessionClient;
+  serviceClient?: typeof serviceClient;
+  sendInstitutionCode?: typeof sendInstitutionCode;
+};
+
+export function createApp(configProvider: () => Config | null = readConfig, dependencies: AppDependencies = {}) {
+  const makeSessionClient = dependencies.sessionClient ?? sessionClient;
+  const makeServiceClient = dependencies.serviceClient ?? serviceClient;
+  const deliverInstitutionCode = dependencies.sendInstitutionCode ?? sendInstitutionCode;
   const app = new Hono<AppEnv>();
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store, max-age=0');
@@ -116,7 +125,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   app.get('/api/config', async c => {
     const config = configProvider();
     if (!config) return c.json({ ready: false, googleEnabled: false, githubEnabled: false, universityEmailRule: '.edu or .edu.<country>' });
-    const result = await serviceClient(config).from('institutions').select('domain').eq('active', true).limit(1);
+    const result = await makeServiceClient(config).from('institutions').select('domain').eq('active', true).limit(1);
     return c.json({ ready: !result.error, googleEnabled: !result.error && config.GOOGLE_AUTH_ENABLED === 'true', githubEnabled: !result.error && config.GITHUB_AUTH_ENABLED === 'true', universityEmailRule: '.edu or .edu.<country>', supabaseUrl: config.SUPABASE_URL, supabasePublishableKey: config.SUPABASE_PUBLISHABLE_KEY });
   });
   app.use('/api/*', async (c, next) => {
@@ -126,7 +135,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
       return c.json({ error: 'Open Campus Club in your browser to continue.', code: 'INVALID_ORIGIN' }, 403);
     }
     if (c.req.method === 'OPTIONS') return c.body(null, 405);
-    c.set('config', config); c.set('db', sessionClient(c, config)); c.set('admin', serviceClient(config));
+    c.set('config', config); c.set('db', makeSessionClient(c, config)); c.set('admin', makeServiceClient(config));
     const ip = process.env.VERCEL ? c.req.header('x-vercel-forwarded-for') || 'unknown' : c.req.header('x-campus-client-ip') || 'local';
     await rate(c.get('admin'), digest(config.OTP_SECRET, 'ip', ip), 120, 60);
     await next();
@@ -141,6 +150,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
       password: input.password,
       options: {
         data: { name: input.name },
+        // Keep a fixed callback for projects that still use Supabase's link template.
         emailRedirectTo: `${c.get('config').APP_URL}/api/auth/callback`,
       },
     });
@@ -198,19 +208,20 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     // Same response for unknown and existing addresses.
     return c.json({ ok: true });
   });
-  app.get('/api/auth/recovery', async c => {
-    const token = c.req.query('token_hash') || c.req.query('token'), code = c.req.query('code');
-    if ((!token || token.length > 512) && (!code || code.length > 512)) return c.redirect('/reset/?error=expired');
-    const { data, error } = token
-      ? await c.get('db').auth.verifyOtp({ token_hash: token, type: 'recovery' })
-      : await c.get('db').auth.exchangeCodeForSession(code!);
-    if (error || !data.user || !data.session) return c.redirect('/reset/?error=expired');
-    setCookie(c, 'cc-recovery', signTicket(c.get('config').OTP_SECRET, data.user.id, data.session.access_token), { httpOnly: true, secure: c.get('config').APP_URL.startsWith('https:'), sameSite: 'lax', path: '/', maxAge: 600 });
-    return c.redirect('/reset/?recovery=1');
-  });
+  // Never redeem a one-time recovery token on GET. Mail security scanners commonly
+  // prefetch links; redemption is deferred until the person confirms on /reset/.
+  app.get('/api/auth/recovery', c => c.redirect('/reset/?error=expired'));
   app.post('/api/auth/recovery', async c => {
-    const { accessToken, refreshToken } = await body(c, z.object({ accessToken: z.string().min(20).max(4096), refreshToken: z.string().min(20).max(4096) }));
-    const { data, error } = await c.get('db').auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+    const input = await body(c, z.union([
+      z.object({ tokenHash: z.string().min(20).max(512) }).strict(),
+      z.object({ code: z.string().min(1).max(4096) }).strict(),
+      z.object({ accessToken: z.string().min(20).max(4096), refreshToken: z.string().min(20).max(4096) }).strict(),
+    ]));
+    const { data, error } = 'tokenHash' in input
+      ? await c.get('db').auth.verifyOtp({ token_hash: input.tokenHash, type: 'recovery' })
+      : 'code' in input
+        ? await c.get('db').auth.exchangeCodeForSession(input.code)
+        : await c.get('db').auth.setSession({ access_token: input.accessToken, refresh_token: input.refreshToken });
     const recoveryUser = data.user, recoverySession = data.session;
     if (error) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
     if (!recoveryUser) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
@@ -220,10 +231,13 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   });
   app.post('/api/auth/reset-password', async c => {
     const { newPassword } = await body(c, z.object({ newPassword: passwordSchema }));
-    const user = await getUser(c);
+    const { data: userData, error: userError } = await c.get('db').auth.getUser();
+    if (userError) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
+    const user = userData.user;
+    if (!user) fail(403, 'That reset link has expired or was already used. Request a fresh link.', 'RECOVERY_REQUIRED');
     const { data } = await c.get('db').auth.getSession();
     const ticket = getCookie(c, 'cc-recovery') || '';
-    if (!data.session || !verifyTicket(c.get('config').OTP_SECRET, ticket, user.id, data.session.access_token)) fail(403, 'Request a fresh password reset email to continue.', 'RECOVERY_REQUIRED');
+    if (!data.session || !verifyTicket(c.get('config').OTP_SECRET, ticket, user!.id, data.session.access_token)) fail(403, 'Request a fresh password reset email to continue.', 'RECOVERY_REQUIRED');
     const { error } = await c.get('db').auth.updateUser({ password: newPassword });
     if (error) fail(400, 'Could not change your password. Try a different password or request a fresh link.');
     const revoked = await c.get('db').auth.signOut({ scope: 'global' }); deleteCookie(c, 'cc-recovery', { path: '/' });
@@ -262,9 +276,11 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     const nonce = randomUUID(), code = generateOtp();
     const codeHash = digest(config.OTP_SECRET, 'institution', data.user.id, email, nonce, code);
     rpcResult(checked(await admin.rpc('begin_verification', { p_user_id: data.user.id, p_email: email, p_nonce: nonce, p_code_hash: codeHash })));
-    try { await sendInstitutionCode(config, email, code, nonce); }
-    catch {
+    try { await deliverInstitutionCode(config, email, code, nonce); }
+    catch (error) {
       await admin.rpc('invalidate_verification', { p_user_id: data.user.id, p_nonce: nonce });
+      const providerError = error as { providerStatus?: number; providerCode?: string };
+      console.error(JSON.stringify({ event: 'institution_email_delivery_failed', status: providerError.providerStatus, providerCode: providerError.providerCode }));
       fail(503, 'We couldn’t send your code. Please try again shortly.', 'EMAIL_DELIVERY_FAILED');
     }
     return c.json({ ok: true, retryAfter: 60 });

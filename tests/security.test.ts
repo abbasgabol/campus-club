@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { institutionalDomain, profileSchema, avatarType, signTicket, verifyTicket, digest } from '../server/security';
 import { matchPeople } from '../server/matching';
 import { createApp } from '../server/app';
+import { readConfig } from '../server/config';
 
 test('institution parsing rejects consumer mail and domain lookalikes', () => {
   assert.equal(institutionalDomain('Student@NUST.EDU.PK'), 'nust.edu.pk');
@@ -67,6 +68,18 @@ test('unconfigured backend fails closed and never reports a successful account',
     assert.equal(response.status, 503);
     assert.match(response.headers.get('Cache-Control')!, /no-store/);
   }
+});
+test('runtime config rejects malformed sender values and accepts the configured sender format', () => {
+  const env = {
+    SUPABASE_URL: 'https://campus.test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'publishable-key-for-tests-123456',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-role-key-for-tests-123456', APP_URL: 'https://campus.test',
+    OTP_SECRET: 'this-is-a-random-secret-for-config-tests-only', BREVO_API_KEY: 'test-brevo-key-123456',
+    EMAIL_FROM: 'Campus Club <hello@example.edu>', GOOGLE_AUTH_ENABLED: 'true', GITHUB_AUTH_ENABLED: 'false',
+  };
+  assert.ok(readConfig(env));
+  assert.equal(readConfig({ ...env, EMAIL_FROM: 'Campus Club <not-an-email>' }), null);
+  assert.equal(readConfig({ ...env, APP_URL: 'https://campus.test/community' }), null);
+  assert.equal(readConfig({ ...env, GOOGLE_AUTH_ENABLED: 'yes' }), null);
 });
 test('cross-origin writes fail before contacting Supabase', async () => {
   const app = createApp(() => ({ APP_URL: 'https://campus.test', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'test', OTP_SECRET: 'test', BREVO_API_KEY: 'test', EMAIL_FROM: 'test@example.com', GOOGLE_AUTH_ENABLED: 'false', GITHUB_AUTH_ENABLED:'false' }));

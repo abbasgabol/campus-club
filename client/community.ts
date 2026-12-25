@@ -105,30 +105,60 @@ async function initAuth() {
   const google = $<HTMLButtonElement>('#google-signin');
   const signup = route === '/signup';
   const reset = route === '/reset';
-  const resetToken = new URLSearchParams(location.search).get('token');
   const resetQuery = new URLSearchParams(location.search);
-  const callbackCode = resetQuery.get('code'), callbackToken = resetQuery.get('token_hash') || resetQuery.get('token');
-  if (reset && (callbackCode || callbackToken)) { location.replace('/api/auth/recovery?' + (callbackCode ? 'code=' + encodeURIComponent(callbackCode) : 'token_hash=' + encodeURIComponent(callbackToken!))); return; }
   let recovery = new URLSearchParams(location.search).get('recovery') === '1';
+  let pendingRecovery: { tokenHash: string } | { code: string } | { accessToken: string; refreshToken: string } | null = null;
+  const callbackCode = resetQuery.get('code');
+  const callbackToken = resetQuery.get('token_hash') || resetQuery.get('token');
+  if (reset && callbackToken && (!resetQuery.has('type') || resetQuery.get('type') === 'recovery')) {
+    pendingRecovery = { tokenHash: callbackToken };
+    history.replaceState(null, '', '/reset/');
+  } else if (reset && callbackCode) {
+    pendingRecovery = { code: callbackCode };
+    history.replaceState(null, '', '/reset/');
+  }
   const recoveryFragment = new URLSearchParams(location.hash.replace(/^#/, ''));
   if (reset && recoveryFragment.get('type') === 'recovery') {
+    const tokenHash = recoveryFragment.get('token_hash');
     const accessToken = recoveryFragment.get('access_token'), refreshToken = recoveryFragment.get('refresh_token');
     history.replaceState(null, '', location.pathname + location.search);
-    if (accessToken && refreshToken) {
-      const accepted = await auth.acceptRecovery({ accessToken, refreshToken });
-      if (accepted.error) message(status, 'That reset link has expired or was already used. Request a fresh link below.', true);
-      else { recovery = true; history.replaceState(null, '', '/reset/?recovery=1'); }
-    } else message(status, 'That reset link is incomplete. Request a fresh link below.', true);
+    if (tokenHash) pendingRecovery = { tokenHash };
+    else if (accessToken && refreshToken) pendingRecovery = { accessToken, refreshToken };
+    else message(status, 'That reset link is incomplete. Request a fresh link below.', true);
   }
-  const changingPassword = Boolean(resetToken || recovery);
-  if (reset && changingPassword) {
+  let changingPassword = recovery;
+  const showRecoveryPasswordForm = () => {
     $('.auth-body h2')!.textContent = 'a fresh start.';
     $('.auth-body > p')!.textContent = 'Choose a new password for your next chapter.';
     const email = $('.field', form);
-    if (email) email.outerHTML = `<label class="field"><span>new password</span><div class="password-wrap"><input type="password" id="new-password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="at least 12 characters"><button type="button" class="password-toggle" data-password="new-password" aria-controls="new-password" aria-pressed="false">show</button></div><small class="field-help">Use a unique password you don’t use anywhere else.</small></label>`;
+    const confirm = $('.reset-confirm-copy', form);
+    const markup = `<label class="field"><span>new password</span><div class="password-wrap"><input type="password" id="new-password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required placeholder="at least 12 characters"><button type="button" class="password-toggle" data-password="new-password" aria-controls="new-password" aria-pressed="false">show</button></div><small class="field-help">Use a unique password you don’t use anywhere else.</small></label>`;
+    if (email) email.outerHTML = markup;
+    else if (confirm) confirm.outerHTML = markup;
     submit.textContent = 'save new password';
-  }
-  bindPassword(form);
+    changingPassword = true;
+    bindPassword(form);
+  };
+  const showRecoveryConfirmation = () => {
+    $('.auth-body h2')!.textContent = 'a fresh start.';
+    $('.auth-body > p')!.textContent = 'Your reset link is ready. Continue to confirm it and choose a new password.';
+    const field = $('.field', form);
+    if (field) field.outerHTML = '<p class="reset-confirm-copy">This link can be used once. Continue only if you requested a password reset.</p>';
+    submit.textContent = 'continue to reset';
+  };
+  const showRequestRecoveryForm = () => {
+    $('.auth-body h2')!.textContent = 'forgot your password?';
+    $('.auth-body > p')!.textContent = 'We’ll help you find your way back to the club.';
+    const markup = `<label class="field"><span>email address</span><input type="email" name="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required></label>`;
+    const field = $('.field', form), confirm = $('.reset-confirm-copy', form);
+    if (field) field.outerHTML = markup;
+    else if (confirm) confirm.outerHTML = markup;
+    submit.textContent = 'send reset link';
+    changingPassword = false;
+  };
+  if (reset && pendingRecovery) showRecoveryConfirmation();
+  else if (reset && changingPassword) showRecoveryPasswordForm();
+  else bindPassword(form);
   let github: HTMLButtonElement | null = null;
   if(!reset&&google){github=document.createElement('button');github.type='button';github.id='github-signin';github.className=google.className;github.textContent='continue with GitHub';github.hidden=true;google.insertAdjacentElement('afterend',github);}
   form.addEventListener('submit', async event => {
@@ -140,9 +170,28 @@ async function initAuth() {
       try {
         const email = String(data.get('email') || '').trim().toLowerCase();
         if (reset) {
+          if (pendingRecovery) {
+            const accepted = await auth.acceptRecovery(pendingRecovery);
+            if (accepted.error) {
+              pendingRecovery = null;
+              history.replaceState(null, '', '/reset/?error=expired');
+              showRequestRecoveryForm();
+              throw new Error('That reset link has expired or was already used. Request a fresh link below.');
+            }
+            pendingRecovery = null;
+            history.replaceState(null, '', '/reset/?recovery=1');
+            showRecoveryPasswordForm();
+            message(status, 'Reset link confirmed. Choose a new password.');
+            return;
+          }
           const result = changingPassword
-            ? await auth.resetPassword({ newPassword: String(data.get('password')), token: resetToken || undefined })
+            ? await auth.resetPassword({ newPassword: String(data.get('password')) })
             : await auth.requestPasswordReset({ email, redirectTo: location.origin + '/reset/' });
+          if (result.error?.code === 'RECOVERY_REQUIRED') {
+            showRequestRecoveryForm();
+            history.replaceState(null, '', '/reset/?error=expired');
+            throw new Error('That reset link has expired or was already used. Request a fresh link below.');
+          }
           if (result.error) throw new Error(result.error.message || 'We couldn’t complete that request.');
           if (changingPassword) {
             form.reset(); message(status, 'Password updated. You can log in with your new password.');
@@ -212,7 +261,7 @@ function verificationEmail() {
   });
 }
 function verificationCode(email: string, signupPending = false) {
-  onboardingShell(1, `<span class="cc-label">you’ve got mail</span><h2>check your inbox.</h2><p>A verification code was sent to <strong class="cc-email">${esc(email)}</strong>.</p><form id="code-form" method="post" action="/api/verification/confirm">${field('verification code', '<input class="cc-otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" minlength="6" maxlength="8" required placeholder="000000">', 'The code expires in 10 minutes.')}<button class="cc-button cc-primary" type="submit">verify my email</button><div class="cc-message" role="status" aria-live="polite"></div></form><div class="cc-resend"><span>Nothing yet? Check your spam folder.</span><button id="resend-code" class="cc-quiet-button" disabled>resend in 60s</button></div><button class="cc-quiet-button" id="change-email">use a different email</button>`);
+  onboardingShell(1, `<span class="cc-label">you’ve got mail</span><h2>check your inbox.</h2><p>${signupPending ? 'If this signup can be completed, a code is on its way to' : 'A verification code was sent to'} <strong class="cc-email">${esc(email)}</strong>.</p>${signupPending ? '<p class="cc-footnote">If your email contains a confirmation link instead, open it and we’ll continue setup. Already have an account? <a href="/login/">Log in</a> or request a password reset.</p>' : ''}<form id="code-form" method="post" action="/api/verification/confirm">${field('verification code', '<input class="cc-otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" minlength="6" maxlength="8" required placeholder="000000">', 'The code expires in 10 minutes.')}<button class="cc-button cc-primary" type="submit">verify my email</button><div class="cc-message" role="status" aria-live="polite"></div></form><div class="cc-resend"><span>Nothing yet? Check your spam folder.</span><button id="resend-code" class="cc-quiet-button" disabled>resend in 60s</button></div><button class="cc-quiet-button" id="change-email">use a different email</button>`);
   const form = $<HTMLFormElement>('#code-form')!;
   const resend = $<HTMLButtonElement>('#resend-code')!;
   const countdown = () => {
@@ -239,26 +288,6 @@ function verificationCode(email: string, signupPending = false) {
       } catch (error) { guardedError(error, $('.cc-message', form)); }
     }, 'Checking your code…');
   });
-}
-function pendingSignupConfirmation(email: string) {
-  onboardingShell(0, `<span class="cc-label">one last hello</span><h2>confirm your inbox.</h2><p>Supabase sent a confirmation <strong>link</strong> to <strong class="cc-email">${esc(email)}</strong>. Open that email and click “Confirm email address.” This first link confirms your Campus Club login; the university verification code comes next.</p><div class="cc-message" id="signup-confirm-message" role="status" aria-live="polite"></div><div class="cc-resend"><span>Can’t find it? Check spam and junk.</span><button id="resend-confirmation" class="cc-quiet-button" disabled>resend in 60s</button></div><button class="cc-quiet-button" id="change-email">use a different email</button>`);
-  const resend = $<HTMLButtonElement>('#resend-confirmation')!;
-  const countdown = () => {
-    if (retryTimer) clearInterval(retryTimer);
-    let seconds = 60; resend.disabled = true; resend.textContent = 'resend in 60s';
-    retryTimer = setInterval(() => { seconds--; resend.textContent = seconds > 0 ? `resend in ${seconds}s` : 'send a fresh confirmation link'; if (seconds <= 0) { clearInterval(retryTimer); resend.disabled = false; } }, 1000);
-  };
-  countdown();
-  resend.addEventListener('click', async () => {
-    await busy(resend, async () => {
-      try {
-        await api('/verification/send', { method: 'POST', body: JSON.stringify({ email }) });
-        message($('#signup-confirm-message'), 'If this account can receive a confirmation email, a fresh link is on its way.');
-      } catch (error) { guardedError(error, $('#signup-confirm-message')); }
-    }, 'Sending…');
-    countdown();
-  });
-  $('#change-email')?.addEventListener('click', () => { clearInterval(retryTimer); location.assign('/signup/'); });
 }
 function profileForm(profile: Profile | null, onboarding: boolean) {
   const value = (key: keyof Profile, fallback = '') => esc(profile?.[key] ?? fallback);
@@ -616,7 +645,7 @@ async function init() {
       const pendingEmail = new URLSearchParams(location.search).get('email');
       if (route === '/verify' && pendingEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pendingEmail) && pendingEmail.length <= 254) {
         me = { user: { id: '', name: 'a future club member', email: pendingEmail }, membership: null, profile: null, complete: false };
-        pendingSignupConfirmation(pendingEmail); return;
+        verificationCode(pendingEmail, true); return;
       }
       location.replace('/login/'); return;
     }
