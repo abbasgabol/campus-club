@@ -2,7 +2,7 @@ import { authClient as auth } from './auth-client';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { renderProductTour } from './product-tour';
 import { workspaceNavigation, workspaceViewLabel } from './workspace-navigation';
-import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange, groupThreadComments } from './workspace-presentation';
+import { friendlyTime, memberProfileHref, searchResultDetails, notificationDestination, optimisticChange, groupThreadComments, pollPercentages } from './workspace-presentation';
 
 type Profile = {
   id: string; name: string; role: string; headline: string; bio: string;
@@ -24,7 +24,7 @@ type Me = {
 };
 type Config = { ready: boolean; googleEnabled: boolean; githubEnabled: boolean; universityEmailRule: string; supabaseUrl?: string; supabasePublishableKey?: string };
 type Connection = { id: string; status: string; createdAt: string; note?: string; person: Profile };
-type FeedPost = { id:string; kind:string; body:string; linkUrl?:string|null; pollOptions?:string[]|null; createdAt:string; author:Profile|null; likeCount:number; commentCount:number; liked:boolean };
+type FeedPost = { id:string; kind:string; body:string; linkUrl?:string|null; pollOptions?:string[]|null; pollCounts?:Record<string,number>; selectedOption?:string|null; createdAt:string; author:Profile|null; likeCount:number; commentCount:number; liked:boolean };
 const route = location.pathname.replace(/\/+$/, '') || '/';
 const publicUsername = location.pathname.match(/^\/u\/([a-z0-9_]{3,24})\/?$/i)?.[1]?.toLowerCase() || null;
 const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T>(selector);
@@ -581,8 +581,9 @@ async function singlePostView(id:string) {
      api<{comments:{id:string;body:string;createdAt:string;author:Profile|null}[]}>('/posts/'+encodeURIComponent(id)+'/comments')
    ]);
    if(!root.isConnected)return;
-   root.innerHTML=`<article class="cc-person-card cc-feed-card">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}<p>${esc(p.body)}</p><section><h2>comments</h2>${'<div data-comment-list>'+commentTreeMarkup(comments)+'</div>'}||'<p>No comments yet.</p>'}<form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form></section></article>`;
+   root.innerHTML=`<article class="cc-person-card cc-feed-card">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}<p>${esc(p.body)}</p>${pollMarkup(p)}<section><h2>comments</h2>${'<div data-comment-list>'+commentTreeMarkup(comments)+'</div>'}||'<p>No comments yet.</p>'}<form class="cc-pitch-form"><input name="body" required maxlength="1200" aria-label="Comment" placeholder="add a comment"><button class="cc-button cc-primary">reply</button></form></section></article>`;
    bindThreadActions(root.querySelector<HTMLElement>('[data-comment-list]')!,id);
+   bindPolls(root);
    root.querySelector('form')!.onsubmit=async e=>{
      e.preventDefault();const form=e.currentTarget as HTMLFormElement,input=form.querySelector('input')!,body=input.value.trim();if(!body)return;
      const item=document.createElement('div');item.innerHTML=commentMarkup({id:'',body,createdAt:new Date().toISOString(),author:me.profile});
@@ -646,13 +647,38 @@ async function openThread(box:HTMLElement,postId:string, countButton:HTMLButtonE
    };
  } catch(error){box.dataset.loaded='false';guardedError(error,$('#cc-global-message'));}
 }
+function pollChoices(options:string[],counts:Record<string,number>,selected:string|null) {
+ return pollPercentages(options,counts).map(({option,percent})=>`<button type="button" class="cc-poll-choice" data-option="${esc(option)}" aria-pressed="${selected===option}"><span>${esc(option)}</span><strong>${percent}%</strong><progress max="100" value="${percent}" aria-label="${esc(option)}"></progress></button>`).join('');
+}
+function bindPolls(root:ParentNode) {
+ root.querySelectorAll<HTMLElement>('[data-poll]').forEach(poll=>{
+   const options=JSON.parse(poll.dataset.options||'[]') as string[];
+   let counts=JSON.parse(poll.dataset.counts||'{}') as Record<string,number>,selected=poll.dataset.selected||null;
+   const paint=()=>{poll.innerHTML=pollChoices(options,counts,selected);};
+   poll.onclick=async event=>{
+     const button=(event.target as Element).closest<HTMLButtonElement>('[data-option]');if(!button||poll.dataset.busy)return;
+     const option=button.dataset.option!;if(option===selected)return;
+     const oldCounts={...counts},oldSelected=selected;
+     try{poll.dataset.busy='true';await optimisticChange(()=>{
+       counts={...counts};if(selected)counts[selected]=Math.max(0,(counts[selected]||0)-1);counts[option]=(counts[option]||0)+1;selected=option;paint();
+     },async()=>{
+       const result=await api<{results:Record<string,number>;selectedOption:string}>('/posts/'+poll.dataset.poll+'/vote',{method:'POST',body:JSON.stringify({option})});
+       counts=result.results;selected=result.selectedOption;paint();
+     },()=>{counts=oldCounts;selected=oldSelected;paint();});}catch(error){guardedError(error,$('#cc-global-message'));}finally{delete poll.dataset.busy;}
+   };
+ });
+}
+function pollMarkup(post:FeedPost) {
+ const options=post.pollOptions||[],counts=post.pollCounts||{},selected=post.selectedOption||null;
+ return options.length?`<div class="cc-poll-options" data-poll="${esc(post.id)}" data-options="${esc(JSON.stringify(options))}" data-counts="${esc(JSON.stringify(counts))}" data-selected="${esc(selected||'')}">${pollChoices(options,counts,selected)}</div>`:'';
+}
 async function feedView() {
  const viewRoot=beginView(); const $=scopedViewQuery(viewRoot);
   $('#cc-view')!.innerHTML=`${header('from your corner to the wider circle.','the work is better shared.','Post a build update, a small win, or the idea you cannot stop thinking about.')}<div class="cc-connection-tabs"><button data-feed-tab="latest" class="${feedTab==='latest'?'active':''}">for you</button><button data-feed-tab="following" class="${feedTab==='following'?'active':''}">following</button></div><form id="post-form" class="cc-window"><div class="cc-panel-body">${field('what are you making?', '<textarea name="body" required maxlength="3000" rows="4" placeholder="A project update, something you learned, or a question for the club…"></textarea>')}<div class="cc-form-columns">${field('post type','<select name="kind"><option value="update">update</option><option value="achievement">achievement</option><option value="project">project</option><option value="poll">poll</option></select>')}${field('a useful link (optional)','<input name="linkUrl" type="url" placeholder="https://…">')}</div>${field('poll choices (for a poll; separate with commas)','<input name="pollOptions" maxlength="480" placeholder="Choice one, Choice two">')}<button class="cc-button cc-primary" type="submit">share with the club</button><div class="cc-message" role="status"></div></div></form><div id="feed-posts">${loading}</div>`;
   viewRoot.querySelectorAll<HTMLButtonElement>('[data-feed-tab]').forEach(b=>b.onclick=()=>{feedTab=b.dataset.feedTab as 'latest'|'following';void feedView();});
   preparePostComposer($<HTMLFormElement>('#post-form')!);
   const form=$<HTMLFormElement>('#post-form')!; form.onsubmit=async e=>{e.preventDefault();if(!form.reportValidity())return;const d=new FormData(form);const kind=String(d.get('kind'));const pollOptions=String(d.get('pollOptions')).split(',').map(x=>x.trim()).filter(Boolean);if(kind==='poll'&&pollOptions.length<2){message($('.cc-message',form),'Add at least two poll choices, separated by commas.',true);return;}const button=$<HTMLButtonElement>('[type=submit]',form)!;await busy(button,async()=>{try{await api('/posts',{method:'POST',body:JSON.stringify({body:String(d.get('body')).trim(),kind,linkUrl:String(d.get('linkUrl')).trim()||null,...(kind==='poll'?{pollOptions}:{})})});form.reset();if(viewRoot.isConnected) await feedView();message($('#cc-global-message'),'Your post is up.');}catch(error){guardedError(error,$('.cc-message',form));}},'Sharing…');};
-  try {const data=await api<{posts:FeedPost[]}>('/feed?tab='+feedTab+'&page=1');const root=$('#feed-posts')!;root.innerHTML=data.posts.length?data.posts.map(p=>`<article class="cc-person-card cc-feed-card"><div class="cc-card-top">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}${moderationMenu('post',p.id,p.author?.id)}<span class="cc-role">${esc(p.kind)}</span></div><p>${esc(p.body)}</p>${p.pollOptions?.length?`<div class="cc-poll-options">${p.pollOptions.map(choice=>`<button class="cc-button" data-vote="${esc(p.id)}" data-option="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>`:''}${p.linkUrl?`<p><a href="${esc(p.linkUrl)}" target="_blank" rel="noopener noreferrer">open shared link ${iconMarkup('arrow')}</a></p>`:''}<div class="cc-card-actions"><button class="cc-button cc-like-button" aria-label="${p.liked ? 'Unlike' : 'Like'} post" aria-pressed="${p.liked}" data-like-post="${esc(p.id)}">${iconMarkup('heart')} ${p.likeCount}</button><button class="cc-quiet-button" data-show-comments="${esc(p.id)}">${p.commentCount} ${p.commentCount === 1 ? 'comment' : 'comments'}</button><button class="cc-quiet-button" data-repost="${esc(p.id)}">repost</button>${p.author?.id===me.user.id?`<button class="cc-quiet-button" data-delete-post="${esc(p.id)}">delete</button>`:''}</div><div data-comments-for="${esc(p.id)}" hidden></div></article>`).join(''):empty('your feed is still waking up.','Share your first update or find your people to bring the circle together.','✳');
+  try {const data=await api<{posts:FeedPost[]}>('/feed?tab='+feedTab+'&page=1');const root=$('#feed-posts')!;root.innerHTML=data.posts.length?data.posts.map(p=>`<article class="cc-person-card cc-feed-card"><div class="cc-card-top">${authorByline(p.author,p.createdAt)}${moderationMenu('post',p.id,p.author?.id)}${moderationMenu('post',p.id,p.author?.id)}<span class="cc-role">${esc(p.kind)}</span></div><p>${esc(p.body)}</p>${pollMarkup(p)}${p.linkUrl?`<p><a href="${esc(p.linkUrl)}" target="_blank" rel="noopener noreferrer">open shared link ${iconMarkup('arrow')}</a></p>`:''}<div class="cc-card-actions"><button class="cc-button cc-like-button" aria-label="${p.liked ? 'Unlike' : 'Like'} post" aria-pressed="${p.liked}" data-like-post="${esc(p.id)}">${iconMarkup('heart')} ${p.likeCount}</button><button class="cc-quiet-button" data-show-comments="${esc(p.id)}">${p.commentCount} ${p.commentCount === 1 ? 'comment' : 'comments'}</button><button class="cc-quiet-button" data-repost="${esc(p.id)}">repost</button>${p.author?.id===me.user.id?`<button class="cc-quiet-button" data-delete-post="${esc(p.id)}">delete</button>`:''}</div><div data-comments-for="${esc(p.id)}" hidden></div></article>`).join(''):empty('your feed is still waking up.','Share your first update or find your people to bring the circle together.','✳');
     if(feedTab==='latest'){
       const [suggested,calls]=await Promise.all([
         api<{people:Person[]}>('/people?page=1').catch(()=>({people:[]})),
@@ -668,11 +694,7 @@ async function feedView() {
       try{button.disabled=true;await optimisticChange(paint,()=>api('/posts/'+button.dataset.likePost+'/like',{method:'POST'}),()=>{button.innerHTML=previous;button.setAttribute('aria-pressed',String(liked));button.setAttribute('aria-label',`${liked?'Unlike':'Like'} post`);});}
       catch(error){guardedError(error,$('#cc-global-message'));}finally{button.disabled=false;}
     });
-    root.querySelectorAll<HTMLButtonElement>('[data-vote]').forEach(button=>button.onclick=async()=>{
-      const siblings=[...button.parentElement!.querySelectorAll<HTMLButtonElement>('button')], previous=siblings.map(b=>b.getAttribute('aria-pressed'));
-      try{await optimisticChange(()=>siblings.forEach(b=>b.setAttribute('aria-pressed',String(b===button))),()=>api('/posts/'+button.dataset.vote+'/vote',{method:'POST',body:JSON.stringify({option:button.dataset.option})}),()=>siblings.forEach((b,i)=>{if(previous[i]===null)b.removeAttribute('aria-pressed');else b.setAttribute('aria-pressed',previous[i]!);}));}
-      catch(error){guardedError(error,$('#cc-global-message'));}
-    });
+    bindPolls(root);
     root.querySelectorAll<HTMLButtonElement>('[data-repost]').forEach(button=>button.onclick=async()=>{
       const previous=button.textContent;
       try{button.disabled=true;await optimisticChange(()=>{button.textContent='reposted';},()=>api('/posts/'+button.dataset.repost+'/repost',{method:'POST',body:JSON.stringify({commentary:''})}),()=>{button.textContent=previous;});}

@@ -1972,3 +1972,31 @@ body.cc-member-page .cc-message.is-error {
   padding-inline-start: 1rem;
   border-inline-start: 1px solid var(--cc-border, #c5d3ef);
 }
+.cc-poll-choice {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1rem;
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid var(--cc-border, #c5d3ef);
+  border-radius: 0.65rem;
+  background: var(--cc-surface, #fff);
+  color: var(--cc-ink, #141d2b);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cc-poll-choice[aria-pressed="true"] {
+  border-color: #1453cf;
+  color: #1453cf;
+}
+.cc-poll-choice progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.35rem;
+  accent-color: #1453cf;
+}
+.cc-poll-options {
+  display: grid;
+  gap: 0.5rem;
+}

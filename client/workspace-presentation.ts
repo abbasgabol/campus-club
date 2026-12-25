@@ -20,6 +20,11 @@ export function groupThreadComments<T extends {id:string;parentId?:string|null}>
   return groups;
 }
 
+export function pollPercentages(options:string[], counts:Record<string,number> = {}) {
+  const total=options.reduce((sum,option)=>sum+(counts[option]||0),0);
+  return options.map(option=>({option,count:counts[option]||0,percent:total?Math.round((counts[option]||0)*100/total):0}));
+}
+
 export type SearchCategory = 'people' | 'communities' | 'projects' | 'posts' | 'requests' | 'events';
 
 export function notificationDestination(type: unknown, id: unknown): string {

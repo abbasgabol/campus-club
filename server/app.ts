@@ -355,7 +355,8 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
     ]):[{data:[],error:null},{data:[],error:null},{data:[],error:null}];
     if(profiles.error||likes.error||comments.error) fail(503,'Could not load the feed. Please try again.');
     const byId=new Map((profiles.data||[]).map((p:Row)=>[p.id,p]));
-    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageAlt:p.image_alt,pollOptions:p.poll_options,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
+    const votes=ids.length?checked(await db.from('poll_votes').select('post_id,user_id,option_text').in('post_id',ids))||[]:[];
+    const result=await Promise.all(posts.map(async(p:Row)=>({id:p.id,kind:p.kind,body:p.body,linkUrl:p.link_url,imagePath:p.image_path,imageAlt:p.image_alt,pollOptions:p.poll_options,pollCounts:Object.fromEntries((p.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.post_id===p.id&&v.option_text===option).length])),selectedOption:votes.find((v:Row)=>v.post_id===p.id&&v.user_id===user.id)?.option_text||null,createdAt:p.created_at,author:byId.has(p.author_id)?await publicProfile(byId.get(p.author_id)!,db):null,likeCount:(likes.data||[]).filter((x:Row)=>x.post_id===p.id).length,commentCount:(comments.data||[]).filter((x:Row)=>x.post_id===p.id).length,liked:(likes.data||[]).some((x:Row)=>x.post_id===p.id&&x.user_id===user.id)})));
     return c.json({posts:result,page:filters.page,hasMore:all.length>20});
   });
   app.get('/api/posts/:id', async c => {
@@ -368,10 +369,13 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
       db.from('post_likes').select('user_id').eq('post_id',id.data),
       db.from('comments').select('id').eq('post_id',id.data).is('deleted_at',null)
     ]);
+    const votes=checked(await db.from('poll_votes').select('user_id,option_text').eq('post_id',id.data))||[];
     if(author.error||likes.error||comments.error) fail(503,'Could not load the post.');
     return c.json({post:{id:p!.id,kind:p!.kind,body:p!.body,linkUrl:p!.link_url,pollOptions:p!.poll_options,createdAt:p!.created_at,
       author:author.data?await publicProfile(author.data,db):null,likeCount:(likes.data||[]).length,
-      commentCount:(comments.data||[]).length,liked:(likes.data||[]).some((l:Row)=>l.user_id===user.id)}});
+      commentCount:(comments.data||[]).length,liked:(likes.data||[]).some((l:Row)=>l.user_id===user.id),
+      pollCounts:Object.fromEntries((p!.poll_options||[]).map((option:string)=>[option,votes.filter((v:Row)=>v.option_text===option).length])),
+      selectedOption:votes.find((v:Row)=>v.user_id===user.id)?.option_text||null}});
   });
   app.post('/api/posts', async c => {
     const {user}=await member(c); await requireLegal(c,user.id); await rate(c.get('admin'),`posts:${user.id}`,20,3600);
@@ -402,7 +406,16 @@ export function createApp(configProvider: () => Config | null = readConfig, depe
   });
   app.post('/api/posts/:id/bookmark', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); const db=c.get('db'), saved=checked(await db.from('post_bookmarks').select('post_id').eq('post_id',id.data).eq('user_id',user.id).maybeSingle()); if(saved){checked(await db.from('post_bookmarks').delete().eq('post_id',id.data).eq('user_id',user.id));return c.json({saved:false});} checked(await db.from('post_bookmarks').insert({post_id:id.data,user_id:user.id})); return c.json({saved:true}); });
   app.post('/api/posts/:id/repost', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); const {commentary}=await body(c,z.object({commentary:z.string().max(600).default('')})); checked(await c.get('db').from('reposts').upsert({post_id:id.data,user_id:user.id,commentary},{onConflict:'post_id,user_id'})); return c.json({ok:true}); });
-  app.post('/api/posts/:id/vote', async c => { const {user}=await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid poll.'); const {option}=await body(c,z.object({option:z.string().trim().min(1).max(80)})); checked(await c.get('db').from('poll_votes').upsert({post_id:id.data,user_id:user.id,option_text:option},{onConflict:'post_id,user_id'})); const votes=checked(await c.get('db').from('poll_votes').select('option_text').eq('post_id',id.data))||[]; return c.json({results:Object.fromEntries([...new Set(votes.map((v:Row)=>v.option_text))].map(label=>[label,votes.filter((v:Row)=>v.option_text===label).length]))}); });
+  app.post('/api/posts/:id/vote', async c => {
+    const {user}=await member(c), id=z.string().uuid().safeParse(c.req.param('id'));
+    if(!id.success) fail(400,'Invalid poll.');
+    const {option}=await body(c,z.object({option:z.string().trim().min(1).max(80)})), db=c.get('db');
+    const post=checked(await db.from('posts').select('kind,poll_options').eq('id',id.data).is('deleted_at',null).maybeSingle());
+    if(!post||post.kind!=='poll'||!post.poll_options?.includes(option)) fail(400,'Choose an option from this poll.');
+    checked(await db.from('poll_votes').upsert({post_id:id.data,user_id:user.id,option_text:option},{onConflict:'post_id,user_id'}));
+    const votes=checked(await db.from('poll_votes').select('option_text').eq('post_id',id.data))||[];
+    return c.json({results:Object.fromEntries([...new Set(votes.map((v:Row)=>v.option_text))].map(label=>[label,votes.filter((v:Row)=>v.option_text===label).length])),selectedOption:option});
+  });
   app.get('/api/posts/:id/comments', async c => {
     await member(c); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid post.'); const db=c.get('db');
     const rows=checked(await db.from('comments').select('*').eq('post_id',id.data).is('deleted_at',null).order('created_at').limit(100))||[]; const ids=[...new Set(rows.map((r:Row)=>r.author_id))];
