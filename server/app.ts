@@ -155,7 +155,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     // Confirmation must stay enabled in Supabase. Never silently accept an unverified signup.
     if (data.session) {
       await c.get('db').auth.signOut();
-      fail(503, 'Sign-up is temporarily unavailable. Please try again later.', 'CONFIRMATION_REQUIRED');
+      fail(503, 'Account creation is temporarily unavailable. Please try again later.', 'CONFIRMATION_REQUIRED');
     }
     return c.json({ ok: true, needsVerification: true });
   });
@@ -168,10 +168,10 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   });
   app.post('/api/auth/sign-in/social', async c => {
     const config = c.get('config'), {provider}=await body(c,z.object({provider:z.enum(['google','github'])}));
-    if (provider==='google'&&config.GOOGLE_AUTH_ENABLED!=='true') fail(503, 'Google sign-in is not available yet. Please use email.', 'GOOGLE_UNAVAILABLE');
-    if (provider==='github'&&config.GITHUB_AUTH_ENABLED!=='true') fail(503, 'GitHub sign-in is not available yet. Please use email.', 'GITHUB_UNAVAILABLE');
+    if (provider==='google'&&config.GOOGLE_AUTH_ENABLED!=='true') fail(503, 'Google sign in is not available yet. Please use email.', 'GOOGLE_UNAVAILABLE');
+    if (provider==='github'&&config.GITHUB_AUTH_ENABLED!=='true') fail(503, 'GitHub sign in is not available yet. Please use email.', 'GITHUB_UNAVAILABLE');
     const { data, error } = await c.get('db').auth.signInWithOAuth({ provider, options: { redirectTo: `${config.APP_URL}/api/auth/callback`, skipBrowserRedirect: true, scopes: provider==='google'?'email profile':'read:user user:email', queryParams: provider==='google'?{prompt:'select_account'}:undefined } });
-    if (error || !data.url) fail(503, 'Could not start Google sign-in. Please try again.');
+    if (error || !data.url) fail(503, 'Could not start Google sign in. Please try again.');
     return c.json({ url: data.url });
   });
   app.get('/api/auth/callback', async c => {
@@ -223,7 +223,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
     const user = await getUser(c);
     const { data } = await c.get('db').auth.getSession();
     const ticket = getCookie(c, 'cc-recovery') || '';
-    if (!data.session || !verifyTicket(c.get('config').OTP_SECRET, ticket, user.id, data.session.access_token)) fail(403, 'Request a fresh password-reset email to continue.', 'RECOVERY_REQUIRED');
+    if (!data.session || !verifyTicket(c.get('config').OTP_SECRET, ticket, user.id, data.session.access_token)) fail(403, 'Request a fresh password reset email to continue.', 'RECOVERY_REQUIRED');
     const { error } = await c.get('db').auth.updateUser({ password: newPassword });
     if (error) fail(400, 'Could not change your password. Try a different password or request a fresh link.');
     const revoked = await c.get('db').auth.signOut({ scope: 'global' }); deleteCookie(c, 'cc-recovery', { path: '/' });
@@ -457,7 +457,7 @@ export function createApp(configProvider: () => Config | null = readConfig) {
   app.post('/api/account/change-password', async c => { const user=await getUser(c), input=await body(c,z.object({currentPassword:z.string().min(1).max(128),newPassword:passwordSchema})); if(!user.email||!await credentialsMatch(c.get('config'),user.email,input.currentPassword)) fail(401,'The current password did not match.','CURRENT_PASSWORD_INVALID'); const result=await c.get('db').auth.updateUser({password:input.newPassword}); if(result.error) fail(400,'Could not change your password. Try again.'); await c.get('db').auth.signOut({scope:'others'}); return c.json({ok:true,otherSessionsClosed:true}); });
   app.post('/api/account/change-email', async c => { const user=await getUser(c), input=await body(c,z.object({currentPassword:z.string().min(1).max(128),newEmail:emailSchema})); if(!user.email||!await credentialsMatch(c.get('config'),user.email,input.currentPassword)) fail(401,'The current password did not match.','CURRENT_PASSWORD_INVALID'); const result=await c.get('db').auth.updateUser({email:input.newEmail}); if(result.error) fail(400,'Could not start the email change. Check whether that address is already used.'); return c.json({ok:true,confirmationSent:true}); });
   app.delete('/api/account', async c => { const user=await getUser(c); await body(c,z.object({confirmEmail:emailSchema})).then(input=>{if(input.confirmEmail!==user.email?.toLowerCase()) fail(400,'Type the email address on this account to confirm deletion.');}); const result=await c.get('admin').auth.admin.deleteUser(user.id); if(result.error) fail(503,'Could not delete the account. Please try again.'); await c.get('db').auth.signOut({scope:'local'}); return c.json({ok:true}); });
-  app.get('/api/account/sessions', async c => { await getUser(c); const {data}=await c.get('db').auth.getSession(), session=data?.session; return c.json({sessions:session?[{current:true,createdAt:session.user.created_at,expiresAt:session.expires_at?new Date(session.expires_at*1000).toISOString():null}]:[],note:'Supabase does not expose a member-facing list of other device sessions. The password change action revokes other sessions.'}); });
+  app.get('/api/account/sessions', async c => { await getUser(c); const {data}=await c.get('db').auth.getSession(), session=data?.session; return c.json({sessions:session?[{current:true,createdAt:session.user.created_at,expiresAt:session.expires_at?new Date(session.expires_at*1000).toISOString():null}]:[],note:'Supabase does not expose a list for members of other device sessions. The password change action revokes other sessions.'}); });
   app.get('/api/admin/overview', async c => { const user=await getUser(c); if(user.app_metadata?.role!=='admin') fail(403,'Admin access required.'); const db=c.get('admin'); const [reports,organizers,members,posts,events]=await Promise.all([db.from('reports').select('id',{count:'exact',head:true}).eq('status','open'),db.from('organizers').select('id',{count:'exact',head:true}).eq('status','pending'),db.from('memberships').select('user_id',{count:'exact',head:true}),db.from('posts').select('id',{count:'exact',head:true}).is('deleted_at',null),db.from('events').select('id',{count:'exact',head:true}).eq('status','published')]); return c.json({counts:{openReports:reports.count||0,pendingOrganizers:organizers.count||0,verifiedMembers:members.count||0,activePosts:posts.count||0,publishedEvents:events.count||0}}); });
   app.get('/api/admin/reports', async c => { const user=await getUser(c); if(user.app_metadata?.role!=='admin') fail(403,'Admin access required.'); return c.json({reports:checked(await c.get('admin').from('reports').select('*').order('created_at',{ascending:false}).limit(100))||[]}); });
   app.patch('/api/admin/reports/:id', async c => { const user=await getUser(c); if(user.app_metadata?.role!=='admin') fail(403,'Admin access required.'); const id=z.string().uuid().safeParse(c.req.param('id')); if(!id.success) fail(400,'Invalid report.'); const {status}=await body(c,z.object({status:z.enum(['reviewing','actioned','dismissed','appeal'])})); const db=c.get('admin'); checked(await db.from('reports').update({status,reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq('id',id.data)); await db.from('admin_audit').insert({actor_id:user.id,action:`report_${status}`,target_type:'report',target_id:id.data}); return c.json({ok:true}); });
