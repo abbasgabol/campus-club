@@ -483,6 +483,7 @@ function currentView() {
   if(hash.startsWith('member:')||hash.startsWith('post:')) return hash;
   if(hash.startsWith('messages:')) return 'messages';
   if(hash.startsWith('collaborate:')) return 'collaborate';
+  if(hash.startsWith('settings/')) return 'settings';
   return ['home','discover','collaborate','events','communities','messages','notifications','connections','profile','projects','saved','experience','settings','admin','teams','mentorship','search'].includes(hash) ? hash : 'home';
 }
 async function renderView() {
@@ -917,14 +918,93 @@ async function adminView(){
  try{const [overview,reports,organizers]=await Promise.all([api<{counts:Record<string,number>}>('/admin/overview'),api<{reports:Record<string,unknown>[]}>('/admin/reports'),api<{organizers:Record<string,unknown>[]}>('/admin/organizers')]);const root=$('#admin-content')!;root.innerHTML=`<div class="cc-people-grid">${Object.entries(overview.counts).map(([key,value])=>`<article class="cc-person-card"><span class="cc-role">${esc(key.replace(/[A-Z]/g,' $&').toLowerCase())}</span><h2>${esc(value)}</h2></article>`).join('')}</div><section><h2>reports</h2><div id="admin-reports">${reports.reports.length?reports.reports.map(report=>`<article class="cc-person-card"><span class="cc-role">${esc(report.status)}</span><p>${esc(report.reason)}</p><small>Report ${esc(report.id)}</small><div class="cc-card-actions"><button class="cc-button" data-report-status="${esc(report.id)}" data-status="reviewing">review</button><button class="cc-button" data-report-status="${esc(report.id)}" data-status="actioned">actioned</button><button class="cc-quiet-button" data-report-status="${esc(report.id)}" data-status="dismissed">dismiss</button></div></article>`).join(''):empty('no reports waiting.','The queue is clear for now.','♡')}</div></section><section><h2>organizer applications</h2><div id="admin-organizers">${organizers.organizers.length?organizers.organizers.map(org=>`<article class="cc-person-card"><span class="cc-role">${esc(org.status)}</span><h3>${esc(org.name)}</h3><p>${esc(org.description||'')}</p>${org.website?`<a href="${esc(org.website)}" target="_blank" rel="noopener noreferrer">visit website ${iconMarkup('arrow')}</a>`:''}<div class="cc-card-actions"><button class="cc-button cc-primary" data-organizer-status="${esc(org.id)}" data-status="approved">approve</button><button class="cc-quiet-button" data-organizer-status="${esc(org.id)}" data-status="rejected">decline</button></div></article>`).join(''):empty('no organizer applications.','When an organization applies, it will show up here.','◷')}</div></section>`;root.querySelectorAll<HTMLButtonElement>('[data-report-status]').forEach(button=>button.onclick=async()=>{try{await api('/admin/reports/'+button.dataset.reportStatus,{method:'PATCH',body:JSON.stringify({status:button.dataset.status})});if(viewRoot.isConnected) await adminView();}catch(error){guardedError(error,$('#cc-global-message'));}});root.querySelectorAll<HTMLButtonElement>('[data-organizer-status]').forEach(button=>button.onclick=async()=>{try{await api('/admin/organizers/'+button.dataset.organizerStatus,{method:'PATCH',body:JSON.stringify({status:button.dataset.status})});if(viewRoot.isConnected) await adminView();}catch(error){guardedError(error,$('#cc-global-message'));}});}catch(error){$('#admin-content')!.innerHTML=empty('admin information didn’t load.','Try again in a moment.','☁');guardedError(error,$('#cc-global-message'));}
 }
 async function settingsView(){
- const viewRoot=beginView(); const $=scopedViewQuery(viewRoot);
- $('#cc-view')!.innerHTML=`${header('make this space work for you.','your settings.','Choose how people find and message you.')}<div id="settings-root">${loading}</div><section id="account-controls"><div class="cc-account-heading"><h2>account and privacy</h2><a class="cc-button" href="/api/data-export">download my data</a></div><form id="change-password" class="cc-window"><div class="cc-panel-body"><h3>change password</h3>${field('current password','<input name="currentPassword" type="password" autocomplete="current-password" required>')}${field('new password','<input name="newPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>')}<button class="cc-button">update password</button><div class="cc-message"></div></div></form><form id="change-email" class="cc-window"><div class="cc-panel-body"><h3>change email</h3>${field('current password','<input name="currentPassword" type="password" autocomplete="current-password" required>')}${field('new email','<input name="newEmail" type="email" required>')}<button class="cc-button">verify new email</button><div class="cc-message"></div></div></form><p id="account-identities"></p><p id="account-sessions"></p><div id="blocked-list"></div><form id="delete-account" class="cc-window"><div class="cc-panel-body"><h3>delete account</h3><p>This removes your account and associated community records. Type your sign in email to confirm.</p>${field('account email',`<input name="confirmEmail" type="email" required placeholder="${esc(me.user.email)}">`)}<button class="cc-button cc-danger">delete my account</button><div class="cc-message"></div></div></form></section>`;
- try{const {settings}=await api<{settings:Record<string,unknown>}>('/settings');$('#settings-root')!.innerHTML=`<form id="settings-form" class="cc-window"><div class="cc-panel-body">${field('profile visibility',`<select name="profileVisibility"><option value="members" ${settings.profile_visibility==='members'?'selected':''}>all verified members</option><option value="connections" ${settings.profile_visibility==='connections'?'selected':''}>my connections</option><option value="private" ${settings.profile_visibility==='private'?'selected':''}>private</option><option value="public" ${settings.profile_visibility==='public'?'selected':''}>public profile and projects</option></select>`)}${field('who can message me',`<select name="messagePolicy"><option value="connections" ${settings.message_policy==='connections'?'selected':''}>my connections</option><option value="members" ${settings.message_policy==='members'?'selected':''}>verified members</option><option value="nobody" ${settings.message_policy==='nobody'?'selected':''}>nobody</option></select>`)}<label class="cc-check"><input type="checkbox" name="emailAlerts" ${settings.email_alerts?'checked':''}><span>Email alerts for pitches and acceptances</span></label><label class="cc-check"><input type="checkbox" name="inAppAlerts" ${settings.in_app_alerts?'checked':''}><span>In-app notifications</span></label><button class="cc-button cc-primary">save settings</button><div class="cc-message"></div></div></form>`;const f=$<HTMLFormElement>('#settings-form')!;f.onsubmit=async e=>{e.preventDefault();const d=new FormData(f);try{await api('/settings',{method:'PUT',body:JSON.stringify({profileVisibility:d.get('profileVisibility'),messagePolicy:d.get('messagePolicy'),emailAlerts:d.has('emailAlerts'),inAppAlerts:d.has('inAppAlerts'),theme:settings.theme || 'system'})});message($('.cc-message',f),'Settings saved.');}catch(error){guardedError(error,$('.cc-message',f));}};
-  const password=$<HTMLFormElement>('#change-password')!;password.onsubmit=async e=>{e.preventDefault();const d=new FormData(password);try{await api('/account/change-password',{method:'POST',body:JSON.stringify({currentPassword:d.get('currentPassword'),newPassword:d.get('newPassword')})});message($('.cc-message',password),'Password changed. Other devices signed in to your account were closed.');password.reset();}catch(error){guardedError(error,$('.cc-message',password));}};
-  const email=$<HTMLFormElement>('#change-email')!;email.onsubmit=async e=>{e.preventDefault();const d=new FormData(email);try{await api('/account/change-email',{method:'POST',body:JSON.stringify({currentPassword:d.get('currentPassword'),newEmail:d.get('newEmail')})});message($('.cc-message',email),'Check your inboxes and confirm the email change.');email.reset();}catch(error){guardedError(error,$('.cc-message',email));}};
-  const del=$<HTMLFormElement>('#delete-account')!;del.onsubmit=async e=>{e.preventDefault();if(!await confirmAction('delete your account?','This is permanent and removes your profile and community data.','delete account'))return;try{await api('/account',{method:'DELETE',body:JSON.stringify({confirmEmail:new FormData(del).get('confirmEmail')})});location.assign('/');}catch(error){guardedError(error,$('.cc-message',del));}};
-  const [{accounts},sessionInfo,{blocked}]=await Promise.all([api<{accounts:{provider:string}[]}>('/account/connected-accounts'),api<{sessions:{current:boolean;expiresAt:string|null}[];note:string}>('/account/sessions'),api<{blocked:{id:string;profile:Profile|null}[]}>('/blocks')]);$('#account-identities')!.textContent='Connected sign in: '+(accounts.map(a=>a.provider).join(', ')||'email');$('#account-sessions')!.textContent=sessionInfo.sessions.length?'Current browser session · expires '+new Date(sessionInfo.sessions[0].expiresAt||'').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }):sessionInfo.note;$('#blocked-list')!.innerHTML=`<h3>blocked members</h3>${blocked.length?blocked.map(b=>`<p>${esc(b.profile?.name||'Member')} <button class="cc-quiet-button" data-unblock="${esc(b.id)}">unblock</button></p>`).join(''): '<p>No blocked members.</p>'}`;viewRoot.querySelectorAll<HTMLButtonElement>('[data-unblock]').forEach(b=>b.onclick=async()=>{try{await api('/blocks/'+b.dataset.unblock,{method:'DELETE'});if(viewRoot.isConnected) await settingsView();}catch(error){guardedError(error,$('#cc-global-message'));}});
- }catch(error){guardedError(error,$('#cc-global-message'));}
+ const viewRoot=beginView();const $=scopedViewQuery(viewRoot);
+ const page=location.hash.split('/')[1]||'';
+ if(!['','account','privacy','notifications'].includes(page)){location.hash='#settings';return;}
+ const titles:Record<string,string>={account:'Account',privacy:'Privacy',notifications:'Notifications'};
+ const rows=[['account','profile','Password, email and account deletion'],['privacy','connections','Profile visibility, messages and blocked members'],['notifications','activity','Email alerts']];
+ $('#cc-view')!.innerHTML=`<div class="cc-settings">${header('workspace preferences.',page?titles[page]+'.':'settings.','Manage your account and preferences.')}
+ ${page?`<a class="cc-settings-back" href="#settings">← Settings</a><div id="settings-panel" aria-live="polite"><p class="cc-settings-loading">Loading ${titles[page].toLowerCase()}…</p></div>`:
+ `<nav class="cc-settings-list" aria-label="Settings sections">${rows.map(([key,icon,description])=>`<a class="cc-settings-row" href="#settings/${key}"><span class="cc-settings-icon">${iconMarkup(icon)}</span><span><strong>${titles[key]}</strong><small>${description}</small></span><span class="cc-settings-arrow">${iconMarkup('arrow')}</span></a>`).join('')}</nav>`}
+ </div>`;
+ if(!page)return;
+ const panel=$('#settings-panel')!;
+ const fail=()=>{if(panel.isConnected)panel.innerHTML=`<div class="cc-settings-card"><p role="alert">This settings page could not load.</p><button class="cc-button" data-settings-retry>try again</button></div>`;panel.querySelector('button')?.addEventListener('click',()=>void settingsView());};
+ try{
+   if(page==='account'){
+     const {accounts,currentProvider}=await api<{accounts:{provider:string}[];currentProvider:string}>('/account/connected-accounts');
+     if(!panel.isConnected)return;
+     const passwordAvailable=accounts.some(a=>a.provider==='email');
+     panel.innerHTML=`<div class="cc-settings-stack">
+       <div class="cc-settings-card"><h2>Sign-in details</h2><p><strong>Email</strong> ${esc(me.user.email)}</p><p><strong>Sign-in method</strong> ${esc(currentProvider||accounts.map(a=>a.provider).join(', ')||'email')}</p>
+       ${passwordAvailable?`<div class="cc-settings-accordions">
+         <details name="account-change"><summary>Change password</summary><form id="change-password">
+           ${field('current password','<input name="currentPassword" type="password" autocomplete="current-password" required>')}
+           ${field('new password','<input name="newPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>')}
+           <button class="cc-button cc-primary">update password</button><div class="cc-message" role="status"></div>
+         </form></details>
+         <details name="account-change"><summary>Change email</summary><form id="change-email">
+           ${field('current password','<input name="currentPassword" type="password" autocomplete="current-password" required>')}
+           ${field('new email','<input name="newEmail" type="email" autocomplete="email" required>')}
+           <button class="cc-button cc-primary">verify new email</button><div class="cc-message" role="status"></div>
+         </form></details></div>`:
+         `<p>You sign in with ${esc(currentProvider||accounts.map(a=>a.provider).join(', ')||'your provider')}. Manage your sign-in details with that provider.</p>`}
+       </div>
+       <form id="delete-account" class="cc-settings-card cc-settings-danger"><h2>Delete account</h2><p>This permanently removes your account and associated community records.</p>
+       ${field('confirm your account email',`<input name="confirmEmail" type="email" required placeholder="${esc(me.user.email)}">`)}
+       <button class="cc-button cc-danger">delete account</button><div class="cc-message" role="status"></div></form>
+     </div>`;
+     panel.querySelectorAll<HTMLDetailsElement>('details[name="account-change"]').forEach(item=>item.addEventListener('toggle',()=>{
+       if(item.open)panel.querySelectorAll<HTMLDetailsElement>('details[name="account-change"]').forEach(other=>{if(other!==item)other.open=false;});
+     }));
+     const password=$<HTMLFormElement>('#change-password',panel);
+     if(password)password.onsubmit=async e=>{e.preventDefault();const d=new FormData(password);try{await api('/account/change-password',{method:'POST',body:JSON.stringify({currentPassword:d.get('currentPassword'),newPassword:d.get('newPassword')})});message($('.cc-message',password),'Password changed.');password.reset();}catch(error){guardedError(error,$('.cc-message',password));}};
+     const email=$<HTMLFormElement>('#change-email',panel);
+     if(email)email.onsubmit=async e=>{e.preventDefault();const d=new FormData(email);try{await api('/account/change-email',{method:'POST',body:JSON.stringify({currentPassword:d.get('currentPassword'),newEmail:d.get('newEmail')})});message($('.cc-message',email),'Check your inboxes and confirm the email change.');email.reset();}catch(error){guardedError(error,$('.cc-message',email));}};
+     const del=$<HTMLFormElement>('#delete-account',panel)!;
+     del.onsubmit=async e=>{e.preventDefault();if(!await confirmAction('delete your account?','This is permanent and removes your profile and community data.','delete account'))return;try{await api('/account',{method:'DELETE',body:JSON.stringify({confirmEmail:new FormData(del).get('confirmEmail')})});location.assign('/');}catch(error){guardedError(error,$('.cc-message',del));}};
+     return;
+   }
+   const [{settings},blockedResult]=await Promise.all([
+     api<{settings:Record<string,unknown>}>('/settings'),
+     page==='privacy'?api<{blocked:{id:string;profile:Profile|null}[]}>('/blocks'):Promise.resolve({blocked:[]})
+   ]);
+   if(!panel.isConnected)return;
+   const visibility=[['members','All verified members','Verified members can find and view your profile.'],['connections','My connections','Only your accepted connections can view your profile.'],['private','Private','Your profile is hidden from other members.'],['public','Public profile and projects','Your public profile and projects can be viewed outside the workspace.']];
+   const messaging=[['connections','My connections','Only accepted connections can message you.'],['members','Verified members','Any verified member can message you.'],['nobody','Nobody','New messages are turned off.']];
+   const select=(name:string,options:string[][],value:unknown)=>`<select name="${name}">${options.map(([key,label])=>`<option value="${key}" ${key===value?'selected':''}>${label}</option>`).join('')}</select><small data-choice-help="${name}">${esc(options.find(([key])=>key===value)?.[2]||'')}</small>`;
+   panel.innerHTML=page==='privacy'?
+     `<div class="cc-settings-stack"><form id="settings-form" class="cc-settings-card"><h2>Profile and messages</h2>
+       ${field('Profile visibility',select('profileVisibility',visibility,settings.profile_visibility))}
+       ${field('Who can message me',select('messagePolicy',messaging,settings.message_policy))}
+       <button class="cc-button cc-primary" disabled>save changes</button><div class="cc-message" role="status"></div></form>
+       <div class="cc-settings-card"><h2>Blocked members</h2><div id="blocked-list">${blockedResult.blocked.length?blockedResult.blocked.map(b=>`<div class="cc-blocked-row"><span>${esc(b.profile?.name||'Member')}</span><button class="cc-button" data-unblock="${esc(b.id)}">unblock</button></div>`).join(''):'<p>No blocked members.</p>'}</div><div class="cc-message" role="status"></div></div></div>`:
+     `<form id="settings-form" class="cc-settings-card"><h2>Email alerts</h2><label class="cc-settings-switch"><span><strong>Email alerts</strong><small>Receive email alerts for pitches and acceptances.</small></span><input name="emailAlerts" type="checkbox" role="switch" ${settings.email_alerts?'checked':''}></label>
+       <button class="cc-button cc-primary" disabled>save changes</button><div class="cc-message" role="status"></div></form>`;
+   const form=$<HTMLFormElement>('#settings-form',panel)!,save=$<HTMLButtonElement>('button[type="submit"], button:not([type])',form)!;
+   const values=()=>{const d=new FormData(form);return {
+     profileVisibility:page==='privacy'?String(d.get('profileVisibility')):String(settings.profile_visibility),
+     messagePolicy:page==='privacy'?String(d.get('messagePolicy')):String(settings.message_policy),
+     emailAlerts:page==='notifications'?d.has('emailAlerts'):!!settings.email_alerts,
+     inAppAlerts:!!settings.in_app_alerts,theme:settings.theme||'system'
+   };};
+   let baseline=JSON.stringify(values());
+   const changed=()=>{save.disabled=JSON.stringify(values())===baseline;form.querySelectorAll<HTMLSelectElement>('select').forEach(input=>{
+     const options=input.name==='profileVisibility'?visibility:messaging;
+     const help=form.querySelector<HTMLElement>(`[data-choice-help="${input.name}"]`);if(help)help.textContent=options.find(([key])=>key===input.value)?.[2]||'';
+   });};
+   form.addEventListener('input',changed);form.addEventListener('change',changed);
+   form.onsubmit=async e=>{e.preventDefault();const next=values();save.disabled=true;try{
+     await api('/settings',{method:'PUT',body:JSON.stringify(next)});Object.assign(settings,{profile_visibility:next.profileVisibility,message_policy:next.messagePolicy,email_alerts:next.emailAlerts});
+     baseline=JSON.stringify(values());message($('.cc-message',form),'Settings saved.');
+   }catch(error){guardedError(error,$('.cc-message',form));}finally{changed();}};
+   panel.querySelectorAll<HTMLButtonElement>('[data-unblock]').forEach(button=>button.onclick=async()=>{
+     button.disabled=true;try{await api('/blocks/'+button.dataset.unblock,{method:'DELETE'});button.closest('.cc-blocked-row')?.remove();
+       const list=$('#blocked-list',panel)!;if(!list.children.length)list.innerHTML='<p>No blocked members.</p>';
+       message($('.cc-message',list.parentElement!),'Member unblocked.');
+     }catch(error){guardedError(error,$('.cc-message',button.closest('.cc-settings-card')!));button.disabled=false;}
+   });
+ }catch{fail();}
 }
 function confirmAction(title: string, description: string, label: string): Promise<boolean> {
   const dialog = $<HTMLDialogElement>('#cc-confirm')!;

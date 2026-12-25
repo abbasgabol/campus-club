@@ -962,7 +962,7 @@ body.cc-member-page #cc-view > .cc-button + .cc-window {
   margin-top: var(--ws-space-4);
 }
 
-body.cc-member-page :is(.cc-panel-body, .cc-person-card, #account-controls) :is(h2, h3),
+body.cc-member-page :is(.cc-panel-body, .cc-person-card) :is(h2, h3),
 body.cc-member-page .cc-discover-heading h2,
 body.cc-member-page .cc-feed-widget-heading h2 {
   margin: 0 0 var(--ws-space-2);
@@ -973,8 +973,7 @@ body.cc-member-page .cc-feed-widget-heading h2 {
   letter-spacing: -.035em;
 }
 
-body.cc-member-page .cc-panel-body > h2,
-body.cc-member-page #account-controls > .cc-account-heading h2 {
+body.cc-member-page .cc-panel-body > h2 {
   font-size: 22px;
 }
 
@@ -1008,13 +1007,13 @@ body.cc-member-page .cc-person-card {
   padding: clamp(16px, 2vw, 24px);
 }
 
-body.cc-member-page :is(#feed-posts, #request-list, #community-list, #project-list, #experience-list, #event-list, #notification-list, #team-list, #mentorship-slots, #cc-connections-results, #admin-content, #organizer-tools, #settings-root, #account-controls) {
+body.cc-member-page :is(#feed-posts, #request-list, #community-list, #project-list, #experience-list, #event-list, #notification-list, #team-list, #mentorship-slots, #cc-connections-results, #admin-content, #organizer-tools) {
   display: grid;
   gap: var(--ws-space-4);
   min-width: 0;
 }
 
-body.cc-member-page :is(#feed-posts, #request-list, #community-list, #project-list, #experience-list, #event-list, #notification-list, #team-list, #mentorship-slots, #cc-connections-results, #admin-content, #organizer-tools, #settings-root) {
+body.cc-member-page :is(#feed-posts, #request-list, #community-list, #project-list, #experience-list, #event-list, #notification-list, #team-list, #mentorship-slots, #cc-connections-results, #admin-content, #organizer-tools) {
   margin-top: var(--ws-space-4);
 }
 
@@ -1666,15 +1665,6 @@ body.cc-member-page .cc-profile-tip > span {
   color: var(--ws-blue);
 }
 
-body.cc-member-page .cc-account-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ws-space-3);
-  margin-top: var(--ws-space-4);
-}
-
 body.cc-member-page .cc-conversation {
   flex-direction: row;
   align-items: center;
@@ -2016,4 +2006,162 @@ body.cc-member-page .cc-message.is-error {
 .cc-poll-options {
   display: grid;
   gap: 0.5rem;
+}
+body.cc-member-page .cc-settings {
+  width: min(100%, 640px);
+  margin-inline: auto;
+  color: var(--ws-ink);
+  font: 400 14px/1.5 var(--ws-font);
+}
+body.cc-member-page .cc-settings .cc-page-heading {
+  margin-bottom: 24px;
+}
+body.cc-member-page .cc-settings-list,
+body.cc-member-page .cc-settings-stack {
+  display: grid;
+  gap: 16px;
+}
+body.cc-member-page .cc-settings-row,
+body.cc-member-page .cc-settings-card {
+  border: 1px solid var(--ws-line);
+  border-radius: 12px;
+  background: var(--ws-surface);
+}
+body.cc-member-page .cc-settings-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 16px;
+  min-height: 80px;
+  padding: 16px 24px;
+  color: var(--ws-ink);
+  text-decoration: none;
+}
+body.cc-member-page .cc-settings-row:hover {
+  border-color: var(--ws-blue);
+}
+body.cc-member-page .cc-settings-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--ws-blue-soft);
+  color: #1453cf;
+}
+body.cc-member-page .cc-settings-row strong,
+body.cc-member-page .cc-settings-switch strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+}
+body.cc-member-page .cc-settings-row small,
+body.cc-member-page .cc-settings-switch small {
+  display: block;
+  color: var(--ws-muted);
+  font-size: 14px;
+}
+body.cc-member-page .cc-settings-arrow,
+body.cc-member-page .cc-settings-back {
+  color: #1453cf;
+}
+body.cc-member-page .cc-settings-back {
+  display: inline-block;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+body.cc-member-page .cc-settings-card {
+  padding: 24px;
+}
+body.cc-member-page .cc-settings-card h2 {
+  margin: 0 0 12px;
+  font: 650 18px/1.35 var(--ws-font);
+  color: var(--ws-ink);
+}
+body.cc-member-page .cc-settings-card p {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+body.cc-member-page .cc-settings .cc-field {
+  margin: 0 0 16px;
+}
+body.cc-member-page .cc-settings .cc-field > span {
+  font-size: 13px;
+}
+body.cc-member-page .cc-settings .cc-field :is(input, select) {
+  height: 40px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+body.cc-member-page .cc-settings .cc-button {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+body.cc-member-page .cc-settings .cc-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+body.cc-member-page .cc-settings-accordions {
+  margin-top: 20px;
+  border-top: 1px solid var(--ws-line);
+}
+body.cc-member-page .cc-settings-accordions details {
+  border-bottom: 1px solid var(--ws-line);
+}
+body.cc-member-page .cc-settings-accordions summary {
+  padding: 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body.cc-member-page .cc-settings-accordions form {
+  padding: 8px 0 16px;
+}
+body.cc-member-page .cc-settings-danger h2,
+body.cc-member-page .cc-settings-danger .cc-danger {
+  color: #b42318;
+}
+body.cc-member-page .cc-settings-danger {
+  margin-top: 8px;
+  border-color: #efc6c1;
+}
+body.cc-member-page .cc-settings-switch,
+body.cc-member-page .cc-blocked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+body.cc-member-page .cc-settings-switch input {
+  appearance: none;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 20px;
+  background: #77849a;
+  cursor: pointer;
+}
+body.cc-member-page .cc-settings-switch input::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  border-radius: 50%;
+  background: white;
+}
+body.cc-member-page .cc-settings-switch input:checked {
+  background: #1453cf;
+}
+body.cc-member-page .cc-settings-switch input:checked::after {
+  transform: translateX(16px);
+}
+body.cc-member-page .cc-settings :is(a, button, input, select, summary):focus-visible {
+  outline: 2px solid #1453cf;
+  outline-offset: 3px;
 }
