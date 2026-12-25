@@ -129,3 +129,12 @@ html,body{max-width:100%;overflow-x:clip}body{background:#fff;color:var(--ink)}
   .hero-assets .asset-pokemon{right:4%;top:425px;width:50px;height:38px}
   .hero-assets .asset-sysicon1{left:7%;top:420px;width:32px;height:32px}
 }
+/* Put the SpongeBob loop in the open upper left, with room before the profile card. */
+@media(min-width:961px){
+  .hero-assets .asset-sponge{left:4%;right:auto;top:25px;width:180px;height:135px}
+  .hero .float-profile{top:190px}
+}
+@media(min-width:781px) and (max-width:960px){
+  .hero-assets .asset-sponge{left:3%;right:auto;top:26px;width:132px;height:99px}
+  .hero .float-profile{top:148px}
+}
