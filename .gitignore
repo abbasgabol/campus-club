@@ -8,4 +8,5 @@ node_modules/
 .vercel/
 dist/community.js
 dist/community.js.map
+dist/demo/data.json
 test-results/
