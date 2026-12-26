@@ -1,7 +1,6 @@
 import { build } from 'esbuild';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { demoData } from './generate-demo-data.js';
 await build({ entryPoints: ['client/community.ts'], bundle: true, minify: true, format: 'esm', target: ['es2022'], outfile: 'dist/community.js', sourcemap: false });
 const assets = ['club.css', 'club.js', 'community.css', 'community.js', 'site-config.js'] as const;
 const versions = new Map<string, string>();
@@ -23,11 +22,6 @@ async function versionHtmlAssets(directory: string): Promise<void> {
   }
 }
 await versionHtmlAssets('dist');
-const homePath = 'dist/index.html';
-const home = await readFile(homePath, 'utf8');
-if (!home.includes('id="classroom-demo-link"')) {
-  await writeFile(homePath, home.replace('</body>', '<a id="classroom-demo-link" href="/demo/" style="position:fixed;bottom:16px;right:16px;z-index:20;background:#1453cf;color:white;padding:10px 16px;border-radius:24px;text-decoration:none;font:600 14px system-ui">Classroom demo</a></body>'));
-}
 const workerPath = 'dist/sw.js';
 const worker = await readFile(workerPath, 'utf8');
 const shell = ['/offline.html', ...assets.map(asset => `/${asset}?v=${versions.get(asset)}`), '/club-icon.svg'];
@@ -36,6 +30,4 @@ await writeFile(workerPath, worker
   .replace(/^const SHELL = .*;$/m, `const SHELL = ${JSON.stringify(shell)};`));
 await mkdir('dist/tour', { recursive: true });
 await copyFile('dist/index.html', 'dist/tour/index.html');
-await mkdir('dist/demo', { recursive: true });
-await writeFile('dist/demo/data.json', JSON.stringify(demoData));
 console.log('Campus Club client built. Server secrets are not included in the browser bundle.');
